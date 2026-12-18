@@ -1,0 +1,8 @@
+/* Standalone legal pages (privacy.html, terms.html): links must follow the
+   theme — the browser's default blue is unreadable on the dark background. */
+.legal { max-width: 60rem; margin: 0 auto; }
+.legal a { color: var(--accent); }
+.legal a:hover { text-decoration: underline; }
+/* FR/EN switch: only the other language is offered (like the help pages). */
+.legal-lang { text-align: right; font-size: var(--font-size-sm); }
+.legal-lang a { text-decoration: none; }

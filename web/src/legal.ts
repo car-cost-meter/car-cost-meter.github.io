@@ -2,8 +2,8 @@ import { Settings } from './core/settings.js';
 
 /**
  * Standalone legal pages (privacy.html, terms.html): bilingual content in
- * <div data-lang="fr|en"> blocks toggled by FR/EN links. Also applies the
- * saved theme — these pages don't load main.ts.
+ * <div data-lang="fr|en"> blocks, switched by a link to the other language.
+ * Also applies the saved theme — these pages don't load main.ts.
  */
 
 const settings = Settings.load();
@@ -22,8 +22,9 @@ function apply(l: string): void {
   document.querySelectorAll<HTMLElement>('[data-lang]').forEach(el => {
     el.hidden = el.dataset.lang !== lang;
   });
+  // Like the help pages: offer only the other language, not the current one.
   document.querySelectorAll<HTMLElement>('[data-lang-switch]').forEach(el => {
-    el.style.fontWeight = el.dataset.langSwitch === lang ? 'bold' : 'normal';
+    el.hidden = el.dataset.langSwitch === lang;
   });
 }
 
