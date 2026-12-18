@@ -11,6 +11,8 @@ const VENDOR_DIR = 'vendor/maplibre-gl/';
 const CSS = `
 .stations-map { position: relative; width: 100%; height: 100%; background: var(--color-surface-elevated); }
 .stations-map .maplibregl-canvas { outline: none; }
+/* Attribution: a notch below MapLibre's 12px, line-height kept so the pill height is unchanged. */
+.stations-map .maplibregl-ctrl-attrib { font-size: 10.5px; }
 body.dark-theme .stations-map .maplibregl-canvas { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.92); }
 body.dark-theme .stations-map .maplibregl-ctrl-attrib { background: rgba(21, 28, 40, .8); color: var(--text-muted); }
 body.dark-theme .stations-map .maplibregl-ctrl-attrib a { color: var(--text-muted); }
