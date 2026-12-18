@@ -148,6 +148,8 @@ export const en = {
       'schedules declaring "closed every day" — a frequent artifact of 24/7 automates that never published shop hours — are interpreted as "no published schedule".'
     ],
     stationsCorrectionsDetail: 'The full set of rules is documented in the fuel2gist project (README, "Source data inconsistencies" section).',
+    stationsMapTitle: 'Map',
+    stationsMap: 'The listed stations are also placed on a map, each with its price: the green, orange or red outline tells whether the price is among the cheapest, middle or most expensive of the selection, and a dashed outline flags an unverified position. Your position appears in blue with its accuracy circle, and the recenter button frames everything again. Tapping a station on the map highlights its card in the list, and vice versa. On large screens the list sits beside the map; on small screens the map fills the screen and the list slides up from the bottom (tap or drag the handle). The base map (OpenFreeMap, OpenStreetMap data) needs a connection and WebGL; without them the list remains usable on its own.',
     stationsFiltersTitle: 'Filters',
     stationsFilters: 'The collapsible panel lets you adjust: search radius, fuel, brands (multi-select including "Unbranded"), location type (motorway / off motorway) and "Open only". Every choice is remembered across sessions.',
     stationsCardsTitle: 'Station cards',
@@ -314,6 +316,8 @@ export const en = {
     noneFiltered: 'No station matches the filters.',
     noFuel: 'No station sells this fuel within {dist}.',
     accuracy: 'Position estimated to ±{dist}',
+    recenter: 'Recenter the map',
+    sheetToggle: 'Expand or collapse the list',
     reportTitle: 'Report incorrect data',
     reportId: 'Station ID:',
     reportCopy: 'Copy',

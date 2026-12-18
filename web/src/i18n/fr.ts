@@ -148,6 +148,8 @@ export const fr = {
       'les horaires déclarés « fermés tous les jours » — artefact fréquent des automates 24/7 qui n\'ont jamais publié d\'horaire de boutique — sont interprétés comme « horaires non publiés » ;'
     ],
     stationsCorrectionsDetail: 'Le détail complet des règles est documenté dans le projet fuel2gist (README, section « Source data inconsistencies »).',
+    stationsMapTitle: 'Carte',
+    stationsMap: 'Les stations affichées sont aussi placées sur une carte, chacune avec son prix : le contour vert, orange ou rouge situe le prix parmi les moins chers, moyens ou plus chers de la sélection, et un contour en pointillés signale une position non vérifiée. Votre position apparaît en bleu avec son cercle de précision, et le bouton de recentrage recadre la carte sur l\'ensemble. Toucher une station sur la carte met en évidence sa carte dans la liste, et inversement. Sur grand écran la liste est à gauche de la carte ; sur petit écran la carte occupe tout l\'écran et la liste se tire depuis le bas (toucher ou faire glisser la poignée). Le fond de carte (OpenFreeMap, données OpenStreetMap) nécessite une connexion et WebGL ; sans eux, la liste reste utilisable seule.',
     stationsFiltersTitle: 'Filtres',
     stationsFilters: 'Le panneau repliable permet de régler : rayon de recherche, carburant, marques (multi-sélection dont « Sans marque »), type d\'implantation (autoroute / hors autoroute) et « Ouvert uniquement ». Chaque choix est mémorisé d\'une session à l\'autre.',
     stationsCardsTitle: 'Cartes station',
@@ -314,6 +316,8 @@ export const fr = {
     noneFiltered: 'Aucune station ne correspond aux filtres.',
     noFuel: 'Aucune station ne vend ce carburant dans un rayon de {dist}.',
     accuracy: 'Position estimée à ±{dist}',
+    recenter: 'Recentrer la carte',
+    sheetToggle: 'Agrandir ou réduire la liste',
     reportTitle: 'Signaler une erreur',
     reportId: 'ID de la station :',
     reportCopy: 'Copier',
