@@ -149,6 +149,8 @@ const stationsBody = (d: Dict, root: string): string => `
 ${tList(d, 'help.stationsCorrectionsItems').map(item => `  <li>${escapeHtml(item)}</li>`).join('\n')}
 </ul>
 <p>${te(d, 'help.stationsCorrectionsDetail')}</p>
+<h2>${te(d, 'help.stationsMapTitle')}</h2>
+<p>${te(d, 'help.stationsMap')}</p>
 <h2>${te(d, 'help.stationsFiltersTitle')}</h2>
 <p>${te(d, 'help.stationsFilters')}</p>
 <h2>${te(d, 'help.stationsCardsTitle')}</h2>

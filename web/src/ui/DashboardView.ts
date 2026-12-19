@@ -84,6 +84,9 @@ const CSS = `
 /* While a vehicle detail is open, the content area must not scroll — the
    detail page manages its own internal scroll region. */
 .main-content.detail-mode { overflow: hidden; }
+/* Full-bleed tool screens (stations map): no padding, the tool scrolls
+   its own panes. The id keeps it above the breadcrumb/mobile padding rules. */
+#dashboard-content.tool-fill { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .inspection-chip {
   display: inline-block;
   padding: var(--space-xs) var(--space-sm);
@@ -410,6 +413,7 @@ export class DashboardView {
     bc.querySelector('#bc-list')!.addEventListener('click', () => this.onHome?.());
     const content = this.root.querySelector('#dashboard-content') as HTMLElement;
     content.classList.add('detail-mode');
+    content.classList.remove('tool-fill');
     this.detailView = new VehicleDetailView(content, this.store, vehicle, tab, costSubTab);
     this.detailView.render();
   }
@@ -425,6 +429,7 @@ export class DashboardView {
     bc.innerHTML = '';
     const content = this.root.querySelector('#dashboard-content') as HTMLElement;
     content.classList.remove('detail-mode');
+    content.classList.toggle('tool-fill', kind === 'stations');
     // A language/units change also remounts — the tool's labels were
     // rendered with the previous settings and state:changed keeps the DOM.
     const renderKey = `${I18n.language}|${activeUnits()}`;
@@ -476,7 +481,7 @@ export class DashboardView {
     this.detailView = undefined;
     const bc = this.root.querySelector('#breadcrumb-root') as HTMLElement | null;
     if (bc) { bc.hidden = true; bc.innerHTML = ''; }
-    this.root.querySelector('#dashboard-content')?.classList.remove('detail-mode');
+    this.root.querySelector('#dashboard-content')?.classList.remove('detail-mode', 'tool-fill');
     this.connectFailed = false;
     const content = this.root.querySelector('#dashboard-content');
     if (!content) return;

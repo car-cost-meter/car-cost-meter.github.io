@@ -49,8 +49,14 @@ export function volumeUnit(units: UnitSystem): string {
 /** Price per volume unit: official prices are per litre — imperial
  *  displays them per US gallon (×3.785). Includes the unit label. */
 export function formatFuelPrice(eurosPerLitre: number, units: UnitSystem): string {
+  return `${formatFuelPriceValue(eurosPerLitre, units)}&nbsp;€/${volumeUnit(units)}`;
+}
+
+/** Same conversion as {@link formatFuelPrice} but the bare number, for
+ *  compact displays (map pins) where the unit is implied. */
+export function formatFuelPriceValue(eurosPerLitre: number, units: UnitSystem): string {
   const per = units === 'imperial' ? eurosPerLitre * LITRES_PER_US_GAL : eurosPerLitre;
-  return `${I18n.formatNumber(per, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}&nbsp;€/${volumeUnit(units)}`;
+  return I18n.formatNumber(per, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
 
 /**

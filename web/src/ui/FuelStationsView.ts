@@ -1,16 +1,99 @@
 import { I18n } from '../core/I18n.js';
-import { activeUnits, distanceUnit, kmToDisplay, formatDistance, formatFuelPrice } from '../core/units.js';
+import { activeUnits, distanceUnit, kmToDisplay, formatDistance, formatFuelPrice, formatFuelPriceValue } from '../core/units.js';
 import { Settings } from '../core/settings.js';
 import { escapeHtml } from './format.js';
 import { componentStyles } from './componentStyles.js';
-import { GEO_ICON, GEO_UNCERTAIN_ICON, MOTORWAY_ICON, REPORT_ICON, dirIcon } from './icons.js';
+import { EXPAND_ICON, GEO_ICON, GEO_UNCERTAIN_ICON, MOTORWAY_ICON, REPORT_ICON, SHRINK_ICON, dirIcon } from './icons.js';
 import { StationReportDialog } from './StationReportDialog.js';
-import { bearingDeg, downloadFuelData, isOpenAt, loadFuelData, nearestStations, orderedFuelNames } from '../domain/fuelStations.js';
-import type { DayHours, NearbyStation } from '../domain/fuelStations.js';
+import { StationsMap } from './StationsMap.js';
+import type { MapStation } from './StationsMap.js';
+import { bearingDeg, downloadFuelData, isOpenAt, loadFuelData, nearestStations, orderedFuelNames, stationsInBounds } from '../domain/fuelStations.js';
+import type { Bounds, DayHours, NearbyStation, Station } from '../domain/fuelStations.js';
+
+/** Where the map fills the screen and the list is a sheet: small screens,
+ *  except landscape ones wide enough for the two columns (too short for a
+ *  sheet to leave any map). */
+const NARROW_QUERY = '(max-width: 599px), (max-width: 899px) and (orientation: portrait)';
 
 const CSS = `
+/* Wide or landscape: list column beside the map. Narrow: the map fills the
+   screen and the list is a bottom sheet (peek / half / full). */
+.fuel-screen { flex: 1 1 0%; min-height: 0; display: flex; }
+.fuel-layout {
+  position: relative; flex: 1 1 auto; min-width: 0; min-height: 0;
+  display: grid; grid-template-columns: clamp(260px, 42%, 26rem) minmax(0, 1fr);
+}
+.fuel-list-pane {
+  min-height: 0; display: flex; flex-direction: column;
+  background: var(--bg-color); border-right: 1px solid var(--card-border);
+}
+.fuel-list-scroll { flex: 1 1 0%; min-height: 0; overflow-y: auto; padding: var(--space-md); }
+.fuel-map-pane { position: relative; min-width: 0; min-height: 0; }
+.fuel-map-pane #fuel-map { position: absolute; inset: 0; }
+.sheet-handle { display: none; }
+.fuel-layout.no-map { grid-template-columns: 1fr; }
+.fuel-layout.no-map .fuel-map-pane { display: none; }
+.fuel-layout.no-map .fuel-list-pane { width: 100%; max-width: 46rem; margin: 0 auto; border-right: none; }
+@media ${NARROW_QUERY} {
+  .fuel-layout { display: block; }
+  .fuel-map-pane { position: absolute; inset: 0; }
+  .fuel-list-pane {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 5;
+    height: var(--sheet-h, 50%);
+    border-right: none; border-top: 1px solid var(--card-border);
+    border-radius: 16px 16px 0 0; box-shadow: 0 -4px 16px rgba(0, 0, 0, .25);
+    transition: height .25s ease;
+  }
+  .fuel-layout.dragging .fuel-list-pane,
+  .fuel-layout.dragging .fuel-map-pane .maplibregl-ctrl-bottom-left,
+  .fuel-layout.dragging .fuel-map-pane .maplibregl-ctrl-bottom-right,
+  .fuel-layout.dragging .map-recenter { transition: none; }
+  /* The sheet covers the bottom of the map: lift the attribution and the
+     recenter button by its height so they stay visible (they ride along
+     while it moves; in full state they go off-screen with the map). */
+  .fuel-map-pane .maplibregl-ctrl-bottom-left,
+  .fuel-map-pane .maplibregl-ctrl-bottom-right { bottom: var(--sheet-h, 50%); transition: bottom .25s ease; }
+  .fuel-layout .map-recenter { bottom: calc(var(--sheet-h, 50%) + 34px); transition: bottom .25s ease; }
+  .fuel-layout.sheet-peek { --sheet-h: 64px; }
+  .fuel-layout.sheet-half { --sheet-h: 50%; }
+  .fuel-layout.sheet-full { --sheet-h: 100%; }
+  .sheet-handle {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    flex: none; width: 100%; height: 64px; box-sizing: border-box;
+    padding: 10px var(--space-md) 0; background: none; border: none;
+    color: var(--text-muted); font: inherit; font-size: var(--font-size-sm);
+    cursor: grab; touch-action: none;
+  }
+  .sheet-grip { width: 40px; height: 4px; border-radius: 2px; background: var(--card-border); }
+  .sheet-summary { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* No map (WebGL/script unavailable): the list is the whole screen. */
+  .fuel-layout.no-map .fuel-list-pane {
+    position: static; height: 100%; max-width: 46rem; border-radius: 0; border-top: none; box-shadow: none;
+  }
+  .fuel-layout.no-map .sheet-handle { display: none; }
+}
+.map-full-toggle {
+  position: absolute; top: 10px; left: 10px; z-index: 2;
+  width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--card-bg); color: var(--text-main);
+  border: 1px solid var(--card-border); border-radius: var(--radius-md);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3); cursor: pointer; padding: 0;
+}
+.map-full-toggle:hover { color: var(--accent); }
+/* Full screen: the map covers the whole window, app header included. A
+   fixed overlay rather than the Fullscreen API, which iPhones don't offer
+   to pages. */
+.fuel-layout.map-full { position: fixed; inset: 0; z-index: 90; display: block; background: var(--bg-color); }
+.fuel-layout.map-full .fuel-list-pane { display: none; }
+.fuel-layout.map-full .fuel-map-pane { position: absolute; inset: 0; }
+.fuel-layout.map-full .maplibregl-ctrl-bottom-left,
+.fuel-layout.map-full .maplibregl-ctrl-bottom-right { bottom: 0; }
+.fuel-layout.map-full .map-recenter { bottom: 34px; }
+.station-card { cursor: pointer; }
+.station-card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .fuel-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   margin-bottom: var(--space-md);
@@ -131,6 +214,9 @@ const CSS = `
  *  displayed above the list so the search radius visibly matters. */
 const MAX_RESULTS = 30;
 
+const SHEET_PEEK_PX = 64;
+type SheetState = 'peek' | 'half' | 'full';
+
 /**
  * Nearby fuel stations screen (`/app/fuel`): geolocates the user and lists
  * the closest stations with official pump prices (France only — see
@@ -140,6 +226,12 @@ const MAX_RESULTS = 30;
  */
 export class FuelStationsView {
   private stations: NearbyStation[] = [];
+  /** The searched stations that pass the filters, cheapest first. */
+  private sorted: NearbyStation[] = [];
+  /** The whole file, to search another area without reading it again. */
+  private allStations: Station[] = [];
+  /** Map area searched; undefined = around the user, within the radius. */
+  private area?: Bounds;
   private selectedFuel = Settings.load().get('fuelKind') ?? 'Gazole';
   private coords?: { lat: number; lon: number; acc?: number };
   private radiusKm = Settings.load().get('fuelRadiusKm') ?? 10;
@@ -150,6 +242,14 @@ export class FuelStationsView {
   private collapsed = Settings.load().get('fuelFiltersCollapsed') ?? false;
   /** Generation time (minutes, UTC) of the loaded stations file. */
   private dataTs?: number;
+  private map?: StationsMap;
+  private mapReady = false;
+  private fullMap = false;
+  private mapStations: MapStation[] = [];
+  private selectedId?: number;
+  private sheet: SheetState = 'half';
+  private observer?: MutationObserver;
+  private removeMq?: () => void;
 
   constructor(private readonly host: HTMLElement) {
     componentStyles('fuel-stations', CSS);
@@ -163,6 +263,13 @@ export class FuelStationsView {
     const radiusLabel = (r: number): string => `${I18n.formatNumber(kmToDisplay(r, units), { maximumFractionDigits: 0 })} ${distanceUnit(units)}`;
     this.host.innerHTML = `
       <div class="fuel-screen" data-tool="stations">
+       <div class="fuel-layout sheet-${this.sheet}" id="fuel-layout">
+        <section class="fuel-list-pane" id="fuel-list-pane">
+         <button type="button" class="sheet-handle" id="sheet-handle" aria-expanded="${this.sheet !== 'peek'}"
+                 title="${escapeHtml(I18n.t('fuel.sheetToggle'))}" aria-label="${escapeHtml(I18n.t('fuel.sheetToggle'))}">
+           <span class="sheet-grip"></span><span class="sheet-summary" id="sheet-summary"></span>
+         </button>
+         <div class="fuel-list-scroll">
         <div class="fuel-toolbar">
           <button class="btn-secondary" id="filters-toggle" aria-expanded="${!this.collapsed}">
             ${I18n.t('fuel.filters')} <span class="chevron${this.collapsed ? '' : ' open'}">▾</span>
@@ -201,6 +308,14 @@ export class FuelStationsView {
         </div>
         <div id="fuel-body"></div>
         <p class="fuel-source">${I18n.t('fuel.source')}</p>
+         </div>
+        </section>
+        <div class="fuel-map-pane">
+          <div id="fuel-map"></div>
+          <button type="button" class="map-full-toggle" id="map-full" title="${escapeHtml(I18n.t('fuel.mapExpand'))}"
+                  aria-label="${escapeHtml(I18n.t('fuel.mapExpand'))}">${EXPAND_ICON}</button>
+        </div>
+       </div>
       </div>`;
     this.host.querySelector('#filters-toggle')!.addEventListener('click', () => {
       this.collapsed = !this.collapsed;
@@ -212,6 +327,7 @@ export class FuelStationsView {
     this.host.querySelector('#fuel-radius')!.addEventListener('change', (e) => {
       this.radiusKm = Number((e.target as HTMLSelectElement).value);
       Settings.load().set('fuelRadiusKm', this.radiusKm);
+      this.area = undefined; // a radius means "around me" again
       if (this.coords) void this.fetchStations(this.coords.lat, this.coords.lon, this.coords.acc);
     });
     this.host.querySelector('#fuel-refresh')!.addEventListener('click', () => this.refresh());
@@ -250,12 +366,248 @@ export class FuelStationsView {
     // Delegated on the stable container — station cards are re-rendered
     // into #fuel-body without re-binding their buttons.
     this.host.querySelector('#fuel-body')!.addEventListener('click', (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLElement>('.station-report');
-      if (btn === null) return;
-      const s = this.stations.find(st => st.id === Number(btn.dataset.id));
-      if (s !== undefined) StationReportDialog.show(s, this.dataTs);
+      const target = e.target as HTMLElement;
+      const btn = target.closest<HTMLElement>('.station-report');
+      if (btn !== null) {
+        const s = this.stations.find(st => st.id === Number(btn.dataset.id));
+        if (s !== undefined) StationReportDialog.show(s, this.dataTs);
+        return;
+      }
+      // Links (geo:) keep their own behaviour; elsewhere a card click
+      // selects the station and recenters the map on it.
+      if (target.closest('a') !== null) return;
+      const card = target.closest<HTMLElement>('.station-card');
+      if (card !== null) this.toggleStation(Number(card.dataset.id), 'list');
     });
+    this.host.querySelector('#map-full')!.addEventListener('click', () => {
+      this.setFullMap(!this.fullMap);
+      // The map changed size: show what the search covers, or search what
+      // is now visible.
+      if (this.area === undefined) this.map?.fit();
+      else {
+        const bounds = this.map?.visibleBounds();
+        if (bounds) this.searchArea(bounds);
+      }
+    });
+    this.setupSheet();
+    void this.initMap();
     this.locate();
+  }
+
+  // ---- Map + bottom sheet -------------------------------------------
+
+  private get narrow(): boolean {
+    return window.matchMedia(NARROW_QUERY).matches;
+  }
+
+  private setSheet(state: SheetState): void {
+    this.sheet = state;
+    const layout = this.host.querySelector('#fuel-layout');
+    if (layout === null) return;
+    layout.classList.remove('sheet-peek', 'sheet-half', 'sheet-full');
+    layout.classList.add(`sheet-${state}`);
+    this.host.querySelector('#sheet-handle')?.setAttribute('aria-expanded', String(state !== 'peek'));
+  }
+
+  /** Tap on the handle cycles peek → half → full; dragging it resizes the
+   *  sheet and snaps to the closest state on release. */
+  private setupSheet(): void {
+    const handle = this.host.querySelector('#sheet-handle') as HTMLElement;
+    const pane = this.host.querySelector('#fuel-list-pane') as HTMLElement;
+    const layout = this.host.querySelector('#fuel-layout') as HTMLElement;
+    let startY = 0;
+    let startH = 0;
+    let moved = false;
+    handle.addEventListener('pointerdown', e => {
+      startY = e.clientY;
+      startH = pane.offsetHeight;
+      moved = false;
+      handle.setPointerCapture(e.pointerId);
+      layout.classList.add('dragging');
+    });
+    handle.addEventListener('pointermove', e => {
+      if (!handle.hasPointerCapture(e.pointerId)) return;
+      const dy = e.clientY - startY;
+      if (Math.abs(dy) > 6) moved = true;
+      if (moved) layout.style.setProperty('--sheet-h', `${Math.max(SHEET_PEEK_PX, Math.min(layout.clientHeight, startH - dy))}px`);
+    });
+    const end = (e: PointerEvent): void => {
+      if (!handle.hasPointerCapture(e.pointerId)) return;
+      handle.releasePointerCapture(e.pointerId);
+      layout.classList.remove('dragging');
+      if (moved) {
+        const h = pane.offsetHeight;
+        const full = layout.clientHeight;
+        const targets: [SheetState, number][] = [['peek', SHEET_PEEK_PX], ['half', full / 2], ['full', full]];
+        this.setSheet(targets.reduce((a, b) => Math.abs(b[1] - h) < Math.abs(a[1] - h) ? b : a)[0]);
+      } else {
+        this.setSheet(this.sheet === 'peek' ? 'half' : this.sheet === 'half' ? 'full' : 'peek');
+      }
+      layout.style.removeProperty('--sheet-h');
+    };
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  }
+
+  private async initMap(): Promise<void> {
+    const container = this.host.querySelector('#fuel-map') as HTMLElement;
+    const map = new StationsMap(container, {
+      recenterLabel: I18n.t('fuel.recenter'),
+      clusterTitle: (count, min, max) => I18n.t('fuel.cluster', { count, min, max }),
+      onUserMove: bounds => this.searchArea(bounds),
+      onRecenter: () => this.recenter(),
+      onSelect: id => this.pickOnMap(id),
+      // On narrow screens the sheet covers the bottom of the map: framing
+      // and centering must target the visible part only.
+      getPadding: () => ({
+        top: 0, right: 0, left: 0,
+        bottom: this.narrow ? (this.host.querySelector('#fuel-list-pane') as HTMLElement | null)?.offsetHeight ?? 0 : 0
+      })
+    });
+    this.map = map;
+    // The screen can be wiped by the host (language change, navigation)
+    // without notice: release the WebGL context when the map node goes.
+    this.observer = new MutationObserver(() => { if (!container.isConnected) this.disposeMap(); });
+    this.observer.observe(this.host, { childList: true });
+    const onLayoutChange = (): void => { map.resize(); if (this.area === undefined) map.fit(); };
+    const mq = window.matchMedia(NARROW_QUERY);
+    mq.addEventListener('change', onLayoutChange);
+    this.removeMq = () => mq.removeEventListener('change', onLayoutChange);
+    const ok = await map.init();
+    if (this.map !== map) return; // disposed meanwhile
+    if (!ok) {
+      this.disposeMap();
+      this.host.querySelector('#fuel-layout')?.classList.add('no-map');
+      return;
+    }
+    this.mapReady = true;
+    this.updateMap(this.mapStations);
+  }
+
+  private disposeMap(): void {
+    document.removeEventListener('keydown', this.leaveFullMapOnEscape);
+    this.observer?.disconnect();
+    this.removeMq?.();
+    this.map?.destroy();
+    this.map = undefined;
+    this.mapReady = false;
+  }
+
+  /** Pushes the displayed stations to the map (kept for when it is ready). */
+  private updateMap(items: MapStation[]): void {
+    this.mapStations = items;
+    if (!this.mapReady || this.map === undefined) return;
+    this.map.setData(items, this.coords, this.area === undefined);
+    this.map.select(this.selectedId, false);
+  }
+
+  /** Stations of the current search: the map area, or around the user. */
+  private searchedStations(): NearbyStation[] {
+    if (this.coords === undefined) return [];
+    return this.area === undefined
+      ? nearestStations(this.allStations, this.coords, this.radiusKm)
+      : stationsInBounds(this.allStations, this.area, this.coords);
+  }
+
+  private searchArea(bounds: Bounds): void {
+    if (this.coords === undefined || this.allStations.length === 0) return;
+    this.area = bounds;
+    this.stations = this.searchedStations();
+    this.showResults();
+  }
+
+  /** Back to "around me" when an area was searched, else just reframe. */
+  private recenter(): void {
+    if (this.area === undefined) {
+      this.map?.fit();
+      return;
+    }
+    this.area = undefined;
+    this.stations = this.searchedStations();
+    this.showResults();
+  }
+
+  private setFullMap(full: boolean): void {
+    const button = this.host.querySelector<HTMLElement>('#map-full');
+    if (button === null) return;
+    this.fullMap = full;
+    this.host.querySelector('#fuel-layout')!.classList.toggle('map-full', full);
+    const label = I18n.t(full ? 'fuel.mapShrink' : 'fuel.mapExpand');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = full ? SHRINK_ICON : EXPAND_ICON;
+    if (full) document.addEventListener('keydown', this.leaveFullMapOnEscape);
+    else document.removeEventListener('keydown', this.leaveFullMapOnEscape);
+    this.map?.resize();
+  }
+
+  private readonly leaveFullMapOnEscape = (e: KeyboardEvent): void => {
+    if (e.key === 'Escape') (this.host.querySelector('#map-full') as HTMLElement | null)?.click();
+  };
+
+  /** A station (or the background) was clicked on the map. In full screen a
+   *  station leaves it, to show its card. */
+  private pickOnMap(id: number | undefined): void {
+    if (this.fullMap && id !== undefined) {
+      this.setFullMap(false);
+      this.selectStation(id, 'map');
+      this.map?.select(id, true);
+      return;
+    }
+    if (id === undefined) this.selectStation(undefined, 'map');
+    else this.toggleStation(id, 'map');
+  }
+
+  /** Picking the selected station again deselects it. */
+  private toggleStation(id: number, from: 'map' | 'list'): void {
+    this.selectStation(id === this.selectedId ? undefined : id, from);
+  }
+
+  /** Selection shared by the list (highlighted card) and the map (pin). */
+  private selectStation(id: number | undefined, from: 'map' | 'list'): void {
+    this.selectedId = id;
+    // The map shows more stations than the list: picking one outside the
+    // cheapest ones adds its card on top (and drops the previous one).
+    const hasExtra = this.host.querySelector('.station-card.extra') !== null;
+    if ((hasExtra && (from === 'map' || id === undefined))
+      || (id !== undefined && this.host.querySelector(`.station-card[data-id="${id}"]`) === null)) {
+      this.renderList();
+    }
+    this.host.querySelectorAll('.station-card.sel').forEach(c => c.classList.remove('sel'));
+    this.map?.select(id, from === 'list');
+    if (id === undefined) return;
+    const card = this.host.querySelector<HTMLElement>(`.station-card[data-id="${id}"]`);
+    card?.classList.add('sel');
+    if (this.narrow && this.mapReady) {
+      if (from === 'map' && this.sheet === 'peek') {
+        this.setSheet('half');
+        setTimeout(() => card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 280);
+        return;
+      }
+      if (from === 'list' && this.sheet === 'full') this.setSheet('half');
+    }
+    if (from === 'map') card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  /** Pin data for the searched stations (cheapest first, as given). */
+  private mapStationsFor(shown: NearbyStation[]): MapStation[] {
+    const units = activeUnits();
+    const now = new Date();
+    return shown.map(s => {
+      const price = this.priceOf(s, this.selectedFuel);
+      const label = price === undefined ? '—' : formatFuelPriceValue(price, units);
+      return {
+        id: s.id, lat: s.lat, lon: s.lon, price, label,
+        title: `${s.brand ? `${s.brand}, ` : ''}${s.address} — ${this.selectedFuel} ${label}`,
+        dimmed: !isOpenAt(s.week, s.h24, now) || s.soldOut.has(this.selectedFuel),
+        uncertain: s.geoUncertain
+      };
+    });
+  }
+
+  private setSummary(text: string): void {
+    const el = this.host.querySelector('#sheet-summary');
+    if (el !== null) el.textContent = text;
   }
 
   /** False once the screen has been wiped/remounted — stale async
@@ -295,7 +647,8 @@ export class FuelStationsView {
       // startup (stale) or through the explicit Refresh button.
       const data = await loadFuelData();
       this.dataTs = data.ts;
-      this.stations = nearestStations(data.stations, this.coords, this.radiusKm);
+      this.allStations = data.stations;
+      this.stations = this.searchedStations();
       this.showResults();
     } catch {
       this.status(`${escapeHtml(I18n.t('fuel.loadError'))}<br><button class="btn-primary" id="fuel-retry">${I18n.t('fuel.retry')}</button>`);
@@ -310,7 +663,8 @@ export class FuelStationsView {
     try {
       const data = await downloadFuelData();
       this.dataTs = data.ts;
-      this.stations = nearestStations(data.stations, this.coords, this.radiusKm);
+      this.allStations = data.stations;
+      this.stations = this.searchedStations();
       this.showResults();
     } catch {
       if (this.mounted) {
@@ -322,8 +676,14 @@ export class FuelStationsView {
 
   private showResults(): void {
     if (!this.mounted) return;
-    const fuels = orderedFuelNames(this.stations);
-    if (fuels.length > 0 && !fuels.includes(this.selectedFuel)) this.selectedFuel = fuels[0];
+    let fuels = orderedFuelNames(this.stations);
+    if (this.area !== undefined) {
+      // Moving the map must not switch the chosen fuel, even where no
+      // station sells it.
+      if (!fuels.includes(this.selectedFuel)) fuels = [this.selectedFuel, ...fuels];
+    } else if (fuels.length > 0 && !fuels.includes(this.selectedFuel)) {
+      this.selectedFuel = fuels[0];
+    }
     const select = this.host.querySelector<HTMLSelectElement>('#fuel-kind')!;
     select.innerHTML = fuels.map(f => `<option value="${f}" ${f === this.selectedFuel ? 'selected' : ''}>${f}</option>`).join('');
     select.parentElement!.hidden = fuels.length === 0;
@@ -472,18 +832,40 @@ export class FuelStationsView {
       return pa === pb ? a.km - b.km : pa - pb;
     });
     const body = this.host.querySelector('#fuel-body') as HTMLElement;
+    this.sorted = sorted;
+    if (this.selectedId !== undefined && !sorted.some(s => s.id === this.selectedId)) this.selectedId = undefined;
+    this.updateMap(this.mapStationsFor(sorted));
+    this.setSummary('');
     if (this.stations.length === 0) {
-      body.innerHTML = `<p class="fuel-status">${I18n.t('fuel.none', { dist: radiusDist })}</p>`;
+      const msg = this.area === undefined ? I18n.t('fuel.none', { dist: radiusDist }) : I18n.t('fuel.noneArea');
+      body.innerHTML = `<p class="fuel-status">${msg}</p>`;
       return;
     }
     if (filtered.length === 0) {
       const msg = eligible.length === 0
-        ? I18n.t('fuel.noFuel', { dist: radiusDist })
+        ? (this.area === undefined ? I18n.t('fuel.noFuel', { dist: radiusDist }) : I18n.t('fuel.noFuelArea'))
         : I18n.t('fuel.noneFiltered');
       body.innerHTML = `<p class="fuel-status">${msg}</p>`;
       return;
     }
-    const count = I18n.t('fuel.found', { shown: Math.min(filtered.length, MAX_RESULTS), count: filtered.length, dist: radiusDist });
+    this.renderList();
+  }
+
+  /** The cards: the cheapest stations, preceded by the one picked on the
+   *  map when it isn't among them. */
+  private renderList(): void {
+    if (!this.mounted || this.sorted.length === 0) return;
+    const units = activeUnits();
+    const radiusDist = formatDistance(this.radiusKm, units);
+    const now = new Date();
+    const body = this.host.querySelector('#fuel-body') as HTMLElement;
+    const shown = this.sorted.slice(0, MAX_RESULTS);
+    const extra = this.selectedId === undefined || shown.some(s => s.id === this.selectedId)
+      ? undefined : this.sorted.find(s => s.id === this.selectedId);
+    const numbers = { shown: shown.length, count: this.sorted.length };
+    const count = this.area === undefined
+      ? I18n.t('fuel.found', { ...numbers, dist: radiusDist })
+      : I18n.t('fuel.foundArea', numbers);
     // Position accuracy is shown only from 500 m up — below that it adds
     // no information; an amber tone flags accuracy worse than the radius.
     const acc = this.coords?.acc;
@@ -491,13 +873,15 @@ export class FuelStationsView {
       : `<p class="fuel-acc${acc > this.radiusKm * 1000 ? ' warn' : ''}">${
           I18n.t('fuel.accuracy', { dist: `${I18n.formatNumber(kmToDisplay(acc / 1000, units), { maximumFractionDigits: 1 })} ${distanceUnit(units)}` })
         }</p>`;
+    this.setSummary(count);
     body.innerHTML = `
       ${accNote}
       <p class="fuel-count">${count}</p>
-      ${sorted.slice(0, MAX_RESULTS).map(s => this.stationCard(s, units, now)).join('')}`;
+      ${extra ? this.stationCard(extra, units, now, true) : ''}
+      ${shown.map(s => this.stationCard(s, units, now)).join('')}`;
   }
 
-  private stationCard(s: NearbyStation, units: ReturnType<typeof activeUnits>, now: Date): string {
+  private stationCard(s: NearbyStation, units: ReturnType<typeof activeUnits>, now: Date, extra = false): string {
     const chips = [
       ...s.prices.map(p => {
         const cls = `${p.name === this.selectedFuel && !s.soldOut.has(p.name) ? ' sel' : ''}${s.soldOut.has(p.name) ? ' out' : ''}`;
@@ -517,7 +901,7 @@ export class FuelStationsView {
     // Closed now, or the selected fuel out of stock → dimmed card.
     const dimmed = !isOpenAt(s.week, s.h24, now)
       || s.soldOut.has(this.selectedFuel);
-    return `<article class="station-card${dimmed ? ' dimmed' : ''}">
+    return `<article class="station-card${extra ? ' extra' : ''}${dimmed ? ' dimmed' : ''}${s.id === this.selectedId ? ' sel' : ''}" data-id="${s.id}">
       ${s.brand !== undefined ? `<div class="station-brand">${escapeHtml(s.brand)}</div>` : ''}
       <div class="station-head">
         <span class="station-addr">${escapeHtml(s.address)}</span>
