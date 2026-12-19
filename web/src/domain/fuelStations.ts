@@ -158,6 +158,30 @@ export function nearestStations(
     .sort((a, b) => a.km - b.km);
 }
 
+/** Colour classes of the map pins: cheapest third (0), middle (1) and most
+ *  expensive third (2) of the prices given — the ones currently on screen.
+ *  An unknown price is neutral. */
+export function priceTiers(prices: number[]): (price: number | undefined) => 0 | 1 | 2 {
+  const sorted = [...prices].sort((a, b) => a - b);
+  const low = sorted[Math.floor((sorted.length - 1) / 3)];
+  const high = sorted[Math.floor(2 * (sorted.length - 1) / 3)];
+  return price => price === undefined ? 1 : price <= low ? 0 : price <= high ? 1 : 2;
+}
+
+/** A geographic rectangle (the visible part of the map). */
+export interface Bounds { west: number; south: number; east: number; north: number }
+
+/** All stations inside a rectangle, nearest to `from` first — distances
+ *  stay measured from the user, not from the rectangle's centre. */
+export function stationsInBounds(
+  stations: Station[], bounds: Bounds, from: { lat: number; lon: number }
+): NearbyStation[] {
+  return stations
+    .filter(s => s.lat >= bounds.south && s.lat <= bounds.north && s.lon >= bounds.west && s.lon <= bounds.east)
+    .map(s => ({ ...s, km: haversineKm(from, s) }))
+    .sort((a, b) => a.km - b.km);
+}
+
 /** Whether a station is open at a given instant: 24/7 stations and
  *  unpublished schedules count as open; [0,0] slots mean all-day. */
 export function isOpenAt(week: DayHours[] | undefined, h24: boolean, when: Date): boolean {

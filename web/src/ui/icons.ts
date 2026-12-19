@@ -63,6 +63,14 @@ export const LOCATE_ICON = svg(
   '<line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/>' +
   '<line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/>');
 
+/** Map full screen on / off — outward and inward corners. */
+export const EXPAND_ICON = svg(
+  '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/>' +
+  '<path d="M21 16v3a2 2 0 0 1-2 2h-3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/>');
+export const SHRINK_ICON = svg(
+  '<path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/>' +
+  '<path d="M16 21v-3a2 2 0 0 1 2-2h3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/>');
+
 /** "Approximate location" (station cards) — map pin with a question
  *  mark, for unverified government geocoding. */
 export const GEO_UNCERTAIN_ICON = svg(

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { bearingDeg, haversineKm, isOpenAt, nearestStations, orderedFuelNames, parseFuelData } from './fuelStations.js';
+import { bearingDeg, haversineKm, isOpenAt, nearestStations, orderedFuelNames, parseFuelData, priceTiers, stationsInBounds } from './fuelStations.js';
 
 /** Positional record like the gist: [id, lat, lon, addr, city, cp, h24, oh, priced, out]. */
 const station = (over: Partial<Record<number, unknown>> = {}): unknown[] => {
@@ -64,6 +64,31 @@ describe('nearestStations', () => {
     expect(res).toHaveLength(1);
     expect(res[0].km).toBeCloseTo(1.4, 0);
     expect(nearestStations(stations, from, 500)[0].km).toBeCloseTo(1.4, 0);
+  });
+});
+
+describe('priceTiers', () => {
+  test('splits the given prices in thirds', () => {
+    const tier = priceTiers([1.9, 1.7, 1.8]);
+    expect([1.7, 1.8, 1.9].map(tier)).toEqual([0, 1, 2]);
+    expect(tier(undefined)).toBe(1);
+  });
+
+  test('a lone price is the cheapest', () => {
+    expect(priceTiers([2.1])(2.1)).toBe(0);
+  });
+});
+
+describe('stationsInBounds', () => {
+  test('keeps what is inside the rectangle, distances measured from the user', () => {
+    const paris = station();
+    const lyon = station({ 0: 2, 1: 45.75, 2: 4.85 });
+    const nice = station({ 0: 3, 1: 43.7, 2: 7.26 });
+    const { stations } = parseFuelData(data([nice, lyon, paris]));
+    const from = { lat: 48.85, lon: 2.35 };
+    const res = stationsInBounds(stations, { west: 2, south: 45, east: 5, north: 49 }, from);
+    expect(res.map(s => s.id)).toEqual([1, 2]); // nearest first, Nice is outside
+    expect(res[1].km).toBeGreaterThan(350);
   });
 });
 
