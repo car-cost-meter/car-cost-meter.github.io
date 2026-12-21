@@ -90,7 +90,21 @@ L'application permet de corriger toutes les données saisies par l'utilisateur, 
 
 ### Simulateur de coûts avant achat
 
-L'application permet de simuler les coûts de propriété d'un véhicule en fonction de différentes hypothèses (prix d'achat, valeur de revente à une date donnée, nombre de km parcourus par an, loyer de voiture, montant et durée du crédit, etc.).
+Le simulateur compare des **scénarios d'acquisition** : différents véhicules, différents modes de financement. Il vit sous `/app/calc` ; l'écran est accessible sans compte (l'éditeur travaille alors sur un brouillon non enregistré, avec un rappel pour se connecter).
+
+**Simulations enregistrées.** Une simulation a un **nom** (obligatoire, demandé à la création, modifiable ensuite) et est conservée avec les véhicules dans `car-cost-meter.json` (clé `simulations`, format 1.2, absente tant qu'il n'y en a pas). Pour la synchronisation c'est un **grain à part entière** (id de grain `sim:<id>`, à côté des grains véhicules) : une modification simultanée de deux simulations, ou d'une simulation et d'un véhicule, se résout automatiquement ; seule la même simulation modifiée des deux côtés est un conflit, résolu dans la même boîte de dialogue que les véhicules. Chaque simulation s'affiche comme une **carte** (mêmes cartes que les véhicules : icône du type, énergie, financement, durée, coût par mois) ; la carte en pointillés crée une nouvelle simulation. On peut **dupliquer** une simulation (variante : autre financement, autre durée…) et la supprimer (après confirmation).
+
+**Contenu d'une simulation.** Véhicule (type, énergie carburant ou électrique) ; acquisition et financement (comptant, crédit, LLD ou LOA — mêmes règles que pour un véhicule suivi : montant initial, mensualité et nombre de mensualités, levée d'option et option levée ou non, carte grise) ; durée de détention ; fin de période (valeur de revente, **frais de remise en état**) ; usage (distance annuelle, assurance, entretien, autres coûts, consommation et prix de l'énergie, dans les unités de l'utilisateur). Tous les montants acceptent les formules. Les résultats suivent le formulaire en direct ; l'enregistrement est explicite (le bouton apparaît quand le formulaire diffère de la version enregistrée).
+
+**Calcul.** Il reprend les deux régimes des véhicules :
+- *Acheté* (comptant, crédit, LOA avec option levée) : le coût d'acquisition est la dépréciation — tout ce qui est investi (apport, mensualités intérêts compris, levée d'option) moins la valeur de revente, étalée mensuellement ; les mensualités ne sont pas un coût.
+- *Loué* (LLD, LOA rendue) : les loyers sont des coûts, le versement initial est amorti sur les loyers, ni dépréciation ni revente ; la durée simulée est celle du contrat. Pour un crédit dont l'échéancier dépasse la durée de détention, la simulation couvre tout l'échéancier.
+- La carte grise est un coût dans les deux cas (jamais récupérée) ; assurance, entretien, autres coûts et énergie sont répartis sur les mois ; les **frais de remise en état** tombent le dernier mois — facturés par le loueur à la restitution d'un véhicule loué, ou payés avant la revente d'un véhicule acheté.
+Les résultats : coût par mois, coût total, coût par unité de distance, dépenses (sorties de trésorerie réelles, revente non déduite), revente, ventilation par poste (barre empilée) et tableau année par année (dépenses, possession, usage, total).
+
+**Euros constants.** Même principe que pour les véhicules : les montants sont ceux de leur date de paiement, chaque flux est multiplié par un facteur de niveau de prix à sa date (`PriceFactor` côté véhicules, `SimFactor` ici). Le futur n'a pas d'indice INSEE : le facteur vient d'une **inflation annuelle supposée** (2 % par défaut, réglable ; case et taux mémorisés sur l'appareil) et la base est la date de signature. Chaque borne de la dépréciation est convertie au facteur de sa propre date — le total investi est la somme des flux d'investissement (apport, mensualités, levée d'option) à leur facteur, la revente est prise au facteur de la fin : en euros constants un crédit remboursé plus tard coûte moins cher que le même montant payé comptant.
+
+**Comparaison.** Deux simulations se comparent depuis la liste (cocher deux cartes puis « Comparer ») ou depuis une simulation (« Comparer avec… »). L'écran affiche une phrase de synthèse (quel scénario revient moins cher par mois, de combien), les barres de coût mensuel sur une échelle commune, puis un tableau poste par poste avec l'écart B − A (vert = B meilleur) lu **par mois** (la base juste quand les durées diffèrent), **sur la durée** ou **par unité de distance**, avec la trésorerie dépensée et la revente. Les euros constants s'appliquent aussi à la comparaison.
 
 ### Stations service à proximité
 
@@ -114,7 +128,7 @@ Pour la dépréciation en euros constants, chaque borne de la période (le total
 
 Les données seront sauvegardées grâce à l'API de https://github.com/fathzer/ts-cloud-storage-manager.
 Un fichier unique "car-cost-meter.json" sera créé dans le dossier de l'utilisateur.
-La réconciliation des données se fera au niveau de chaque véhicule (des conflits sur des modifications simultanées de deux véhicules seront résolus automatiquement).
+La réconciliation des données se fera au niveau de chaque véhicule et de chaque simulation (des conflits sur des modifications simultanées de deux éléments différents seront résolus automatiquement).
 Les providers proposés sont **Dropbox** et **Microsoft OneDrive**, plus un mode **démo en lecture seule** alimenté par un fichier d'exemple publié sur un Gist.
 
 Les settings, eux, seront sauvegardés dans le localStorage. Ils incluent la langue, le thème, les unités (localisées par défaut : km + L/100km en français, mi + mpg en anglais — modifiables manuellement) et le symbole de devise (pas de conversion de change). La prise en compte de l'inflation s'appuie sur les indices INSEE : c'est une fonctionnalité **spécifique à la France**, affichée comme telle.

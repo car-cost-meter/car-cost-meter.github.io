@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test';
 import { AppStore } from './AppStore.js';
-import { exportPayload, hydrateVehicles, defaultData } from '../domain/payload.js';
+import { exportPayload, hydrateVehicles, defaultData, PAYLOAD_VERSION } from '../domain/payload.js';
 import type { ExportPayload } from '../domain/payload.js';
 import type { StorageManager } from 'ts-cloud-storage-manager';
 
@@ -51,7 +51,7 @@ describe('AppStore', () => {
     await store.init();
     const vehicle = await store.addVehicle({ name: 'Golf', energyType: 'fuel' });
     const payload = manager._saved.at(-1) as ExportPayload;
-    expect(payload.version).toBe('1.1');
+    expect(payload.version).toBe(PAYLOAD_VERSION);
     expect(payload.vehicles).toHaveLength(1);
     expect(payload.vehicles[0].name).toBe('Golf');
     expect(store.findVehicle(vehicle.id)).toBe(vehicle);
@@ -73,6 +73,30 @@ describe('AppStore', () => {
     expect(vehicles).toHaveLength(1);
     expect(vehicles[0].data.inspectionPeriodMonths).toBe(24);
     expect(vehicles[0].data.costs).toEqual([]);
+  });
+
+  test('simulations are created, persisted, updated and removed with the vehicles', async () => {
+    const manager = fakeManager();
+    const store = new AppStore(manager);
+    await store.init();
+    const sim = await store.addSimulation('Clio LOA', { financing: 'loa', instalment: 250 });
+    expect(store.findSimulation(sim.id)?.financing).toBe('loa');
+    expect((manager._saved.at(-1) as ExportPayload).simulations?.[0].name).toBe('Clio LOA');
+
+    await store.updateSimulation(sim.id, { name: 'Clio LOA 36', instalments: 36 });
+    expect((manager._saved.at(-1) as ExportPayload).simulations?.[0]).toMatchObject({ name: 'Clio LOA 36', instalments: 36 });
+
+    await store.removeSimulation(sim.id);
+    expect(store.state.simulations).toHaveLength(0);
+    expect('simulations' in (manager._saved.at(-1) as ExportPayload)).toBe(false);
+  });
+
+  test('init hydrates the simulations of the payload', async () => {
+    const raw = { version: PAYLOAD_VERSION, vehicles: [], simulations: [{ id: 's1', name: 'Zoe LLD', financing: 'lld' }] };
+    const store = new AppStore(fakeManager(raw as unknown as ExportPayload));
+    await store.init();
+    expect(store.state.simulations).toHaveLength(1);
+    expect(store.state.simulations[0]).toMatchObject({ id: 's1', name: 'Zoe LLD', financing: 'lld', durationMonths: 60 });
   });
 
   test('exportPayload of an empty store is the default data', () => {

@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { parseRoute, listPath, simulatorPath, stationsPath, vehiclePath, connectPath } from './route.js';
+import { parseRoute, listPath, simulatorPath, simulationPath, comparePath, stationsPath, vehiclePath, connectPath } from './route.js';
 
 describe('parseRoute', () => {
   test('app root and /app/veh → list', () => {
@@ -16,6 +16,15 @@ describe('parseRoute', () => {
 
   test('simulator', () => {
     expect(parseRoute('/app/calc')).toEqual({ kind: 'simulator' });
+  });
+
+  test('simulation detail and comparison', () => {
+    expect(parseRoute('/app/calc/abc')).toEqual({ kind: 'simulation', id: 'abc' });
+    expect(parseRoute('/app/calc/abc/')).toEqual({ kind: 'simulation', id: 'abc' });
+    expect(parseRoute('/app/calc/vs/a/b')).toEqual({ kind: 'compare', a: 'a', b: 'b' });
+    expect(parseRoute('/app/calc/vs/a')).toEqual({ kind: 'compare', a: 'a' });
+    expect(parseRoute('/app/calc/vs')).toEqual({ kind: 'compare' });
+    expect(parseRoute('/app/calc/abc/def')).toEqual({ kind: 'list' });
   });
 
   test('stations', () => {
@@ -35,5 +44,8 @@ describe('paths', () => {
     expect(parseRoute(stationsPath())).toEqual({ kind: 'stations' });
     expect(parseRoute(connectPath())).toEqual({ kind: 'connect' });
     expect(parseRoute(vehiclePath('a b'))).toEqual({ kind: 'vehicle', id: 'a b' });
+    expect(parseRoute(simulationPath('a b'))).toEqual({ kind: 'simulation', id: 'a b' });
+    expect(parseRoute(comparePath('a', 'b c'))).toEqual({ kind: 'compare', a: 'a', b: 'b c' });
+    expect(parseRoute(comparePath())).toEqual({ kind: 'compare' });
   });
 });

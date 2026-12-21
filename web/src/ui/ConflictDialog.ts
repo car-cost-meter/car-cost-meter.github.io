@@ -1,7 +1,10 @@
 import type { ConflictInfo } from 'ts-cloud-storage-manager';
 import { I18n } from '../core/I18n.js';
-import { conflictName, entryCount } from '../domain/conflicts.js';
+import { conflictName, entryCount, isSimulationConflict } from '../domain/conflicts.js';
 import type { VehicleData } from '../domain/Vehicle.js';
+import { horizonMonths } from '../domain/simulation.js';
+import type { SimulationData } from '../domain/simulation.js';
+import { financingLabel, formatMonths } from './simulationShared.js';
 import { bindOverlayClose } from './overlayClose.js';
 import { componentStyles } from './componentStyles.js';
 import { escapeHtml } from './format.js';
@@ -60,8 +63,8 @@ export class ConflictDialog {
           ${conflicts.map((c, i) => `
             <div class="conflict-row">
               <h5>${escapeHtml(conflictName(c))}</h5>
-              ${ConflictDialog.choice(i, 'local', c.local)}
-              ${ConflictDialog.choice(i, 'remote', c.remote)}
+              ${ConflictDialog.choice(i, 'local', c.local, isSimulationConflict(c))}
+              ${ConflictDialog.choice(i, 'remote', c.remote, isSimulationConflict(c))}
             </div>`).join('')}
         </div>
         <div class="modal-actions">
@@ -111,10 +114,16 @@ export class ConflictDialog {
   }
 
   /** One radio option: which side, and a hint of what that version holds. */
-  private static choice(index: number, side: Side, version: unknown): string {
-    const hint = version === null
-      ? I18n.t('conflictDialog.deleted')
-      : I18n.t('conflictDialog.entries', { count: entryCount(version as VehicleData) });
+  private static choice(index: number, side: Side, version: unknown, simulation: boolean): string {
+    let hint: string;
+    if (version === null) {
+      hint = I18n.t('conflictDialog.deleted');
+    } else if (simulation) {
+      const sim = version as SimulationData;
+      hint = I18n.t('conflictDialog.simulation', { financing: financingLabel(sim.financing), months: formatMonths(horizonMonths(sim)) });
+    } else {
+      hint = I18n.t('conflictDialog.entries', { count: entryCount(version as VehicleData) });
+    }
     const label = I18n.t(side === 'local' ? 'conflictDialog.local' : 'conflictDialog.cloud');
     return `
       <label class="conflict-choice">

@@ -1,122 +1,68 @@
-import { I18n } from '../core/I18n.js';
-import { evalFormula } from '../core/Formula.js';
-import { activeUnits, displayToKm, distanceUnit } from '../core/units.js';
-import { formatAmount } from './format.js';
-import { Settings } from '../core/settings.js';
-import { componentStyles } from './componentStyles.js';
-import { todayString, addMonths } from '../core/dates.js';
+import type { AppStore } from '../core/AppStore.js';
+import type { Route } from '../core/route.js';
+import { SimulationCompare } from './SimulationCompare.js';
+import { SimulationEditor } from './SimulationEditor.js';
+import { SimulationList } from './SimulationList.js';
+import { renderSimulationNotFound } from './simulationShared.js';
+import { simulatorPath } from '../core/route.js';
 
-const CSS = `
-.sim-card {
-  max-width: 34rem;
-  margin: 0 auto;
-  padding: var(--space-lg);
+/** Goes to an app path (pushState, or replaceState when `replace`). */
+export type Navigate = (path: string, replace?: boolean) => void;
+
+/** The simulator routes: list of simulations, one simulation, comparison. */
+export type SimulatorRoute = Extract<Route, { kind: 'simulator' | 'simulation' | 'compare' }>;
+
+export const isSimulatorRoute = (route: { kind: string }): route is SimulatorRoute =>
+  route.kind === 'simulator' || route.kind === 'simulation' || route.kind === 'compare';
+
+/** A mounted simulator sub-screen. */
+interface SimulatorScreen {
+  render(): void;
+  /** The store changed — update what must follow it. */
+  refresh(): void;
 }
-.sim-card h3 { margin-top: 0; }
-.sim-results {
-  margin-top: var(--space-md);
-  border-top: 1px solid var(--card-border);
-  padding-top: var(--space-md);
-}
-.sim-results .sim-row {
-  display: flex;
-  justify-content: space-between;
-  padding: var(--space-xs) 0;
-  border-bottom: 1px dashed var(--card-border);
-  font-size: var(--font-size-sm);
-}
-.sim-results .sim-row strong { color: var(--accent); }
-.sim-actions { display: flex; justify-content: flex-end; margin-top: var(--space-md); }
-`;
 
 /**
- * Pre-purchase cost simulator: hypotheses (purchase price, resale value at a
- * horizon date, km/year, loan, monthly payment, running costs, energy price)
- * → projected annual cost of ownership and cost per unit of distance.
- * Standalone — not tied to any recorded vehicle. Rendered as a regular
- * screen (`/app/calc`), reachable even without an account.
+ * Pre-purchase simulator (`/app/calc/**`): the saved simulations as cards,
+ * the editor of one of them, and the comparison of two. Reachable without
+ * an account too — there is nothing to save to then, so the editor works
+ * on an unsaved draft.
  */
 export class SimulatorView {
-  constructor(private readonly host: HTMLElement) {
-    componentStyles('simulator', CSS);
-  }
+  private screen?: SimulatorScreen;
+
+  constructor(
+    private readonly host: HTMLElement,
+    private readonly store: AppStore,
+    private readonly route: SimulatorRoute,
+    private readonly navigate: Navigate
+  ) {}
 
   render(): void {
-    const units = activeUnits();
-    const du = distanceUnit(units);
-    const currency = Settings.load().get('currency');
-    // `money` fields accept infix formulas (data-formula + text input).
-    const inputType = (money: boolean, step: string): string =>
-      money ? 'type="text" inputmode="decimal" data-formula' : `type="number" min="0" step="${step}"`;
-    const field = (id: string, label: string, value: string | number = '', step = '0.01', money = false): string => `
-      <div class="form-group"><label for="${id}">${label}</label>
-        <input id="${id}" class="form-control" ${inputType(money, step)} value="${value}" /></div>`;
-    const dateField = (id: string, label: string, value: string): string => `
-      <div class="form-group"><label for="${id}">${label}</label>
-        <input id="${id}" class="form-control" type="date" value="${value}" /></div>`;
-
-    this.host.innerHTML = `
-      <div class="card sim-card" data-tool="simulator">
-        <h3>${I18n.t('sim.title')}</h3>
-        ${field('sim-price', `${I18n.t('sim.purchasePrice')} (${currency})`, '20000', '1', true)}
-        ${dateField('sim-resale-date', I18n.t('sim.resaleDate'), addMonths(todayString(), 60))}
-        ${field('sim-resale', `${I18n.t('sim.resaleValue')} (${currency})`, '12000', '1', true)}
-        ${field('sim-km-year', `${I18n.t('sim.kmPerYear')} (${du})`, '15000', '100')}
-        <div class="form-section"><div class="form-section-title">${I18n.t('sim.yearlyCosts')}</div>
-          ${field('sim-insurance', `${I18n.t('categories.insurance')} (${currency}/an)`, '700', '1', true)}
-          ${field('sim-maintenance', `${I18n.t('categories.maintenance')} (${currency}/an)`, '400', '1', true)}
-          ${field('sim-loan', `${I18n.t('sim.loanMonthly')} (${currency}/mois, 0 si aucun)`, '0', '1', true)}
-        </div>
-        <div class="form-section"><div class="form-section-title">${I18n.t('sim.energy')}</div>
-          ${field('sim-conso', `${I18n.t('sim.consumption')} (L/100km, mpg ou kWh/100km)`, '6.5', '0.1')}
-          ${field('sim-energy-price', `${I18n.t('sim.energyPrice')} (${currency}/L ou kWh)`, '1.80', '0.01', true)}
-        </div>
-        <div class="sim-actions">
-          <button class="btn-primary" id="sim-run">${I18n.t('sim.run')}</button>
-        </div>
-        <div class="sim-results" id="sim-results"></div>
-      </div>`;
-    this.host.querySelector('#sim-run')!.addEventListener('click', () => this.compute(units, currency));
+    const { host, store, route, navigate } = this;
+    if (!store.state.isAuthenticated) {
+      this.screen = new SimulationEditor(host, store, undefined, navigate);
+    } else if (route.kind === 'compare') {
+      this.screen = new SimulationCompare(host, store, route.a, route.b, navigate);
+    } else if (route.kind === 'simulation') {
+      const simulation = store.findSimulation(route.id);
+      if (simulation === undefined) {
+        this.screen = this.notFound();
+      } else {
+        this.screen = new SimulationEditor(host, store, simulation, navigate);
+      }
+    } else {
+      this.screen = new SimulationList(host, store, navigate);
+    }
+    this.screen.render();
   }
 
-  private num(id: string): number {
-    // Amount fields accept formulas; NaN evaluates to 0.
-    const v = evalFormula((this.host.querySelector(`#${id}`) as HTMLInputElement).value);
-    return Number.isFinite(v) ? v : 0;
+  refresh(): void {
+    this.screen?.refresh();
   }
 
-  private compute(units: ReturnType<typeof activeUnits>, currency: string): void {
-    const price = this.num('sim-price');
-    const resale = this.num('sim-resale');
-    const resaleDate = (this.host.querySelector('#sim-resale-date') as HTMLInputElement).value;
-    const kmYear = displayToKm(this.num('sim-km-year'), units);
-    const insurance = this.num('sim-insurance');
-    const maintenance = this.num('sim-maintenance');
-    const loanMonthly = this.num('sim-loan');
-    const conso = this.num('sim-conso'); // per 100 units
-    const energyPrice = this.num('sim-energy-price');
-
-    // Horizon in years (fractional, day-exact) from today to resale date.
-    const days = Math.max(1, (Date.parse(`${resaleDate}T00:00:00Z`) - Date.parse(`${todayString()}T00:00:00Z`)) / 86400000);
-    const years = days / 365.25;
-
-    const depreciationPerYear = years > 0 ? (price - resale) / years : 0;
-    const energyPerYear = (conso / 100) * kmYear * energyPrice;
-    const annual = depreciationPerYear + insurance + maintenance + loanMonthly * 12 + energyPerYear;
-    const perKm = kmYear > 0 ? annual / kmYear : undefined;
-    const monthly = annual / 12;
-
-    const row = (label: string, value: string, strong = false): string => {
-      const cell = strong ? `<strong>${value}</strong>` : `<span>${value}</span>`;
-      return `<div class="sim-row"><span>${label}</span>${cell}</div>`;
-    };
-
-    this.host.querySelector('#sim-results')!.innerHTML = `
-      ${row(I18n.t('sim.depreciationYear'), formatAmount(depreciationPerYear))}
-      ${row(I18n.t('sim.energyYear'), formatAmount(energyPerYear))}
-      ${row(I18n.t('sim.fixedYear'), formatAmount(insurance + maintenance + loanMonthly * 12))}
-      ${row(I18n.t('sim.annualTotal'), formatAmount(annual), true)}
-      ${row(I18n.t('sim.monthlyTotal'), formatAmount(monthly), true)}
-      ${perKm !== undefined ? row(I18n.t('sim.perDistance', { unit: distanceUnit(units) }), formatAmount(perKm), true) : ''}`;
+  private notFound(): SimulatorScreen {
+    const render = (): void => renderSimulationNotFound(this.host, () => this.navigate(simulatorPath()));
+    return { render, refresh: render };
   }
 }

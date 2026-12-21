@@ -35,6 +35,10 @@ export interface AppSettings {
   fuelOpenOnly?: boolean;
   /** Whether the fuel-stations filter panel is collapsed. */
   fuelFiltersCollapsed?: boolean;
+  /** Simulations: show amounts in constant euros (assumed inflation below). */
+  simConstantEuros?: boolean;
+  /** Simulations: assumed annual inflation, percent (default 2). */
+  simInflationPct?: number;
   /** Columns hidden in the vehicle summary table ([] = all shown). */
   analysisHiddenColumns?: string[];
 }

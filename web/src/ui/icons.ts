@@ -141,3 +141,16 @@ export const OTHER_ICON = svgEmoji(
 
 export const RESALE_ICON = svgEmoji(
   '<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>', 16);
+
+export const VEHICLE_TYPE_ICONS: Record<string, string> = {
+  car: CAR_ICON,
+  utility: VAN_ICON,
+  motorcycle: MOTORCYCLE_ICON
+};
+
+/** Energy stream icons shown on the card's chip (hybrid shows both). */
+export const ENERGY_STREAM_ICONS: Record<string, string> = {
+  fuel: FUEL_ICON,
+  electric: BATTERY_ICON,
+  hybrid: `${FUEL_ICON}${BATTERY_ICON}`
+};
