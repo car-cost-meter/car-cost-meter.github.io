@@ -32,6 +32,19 @@ describe('Settings', () => {
     expect(reloaded.get('currency')).toBe('USD');
   });
 
+  test('an outdated copy only writes its own key', () => {
+    const store = new FakeStore();
+    const stale = Settings.load(store); // e.g. the one main.ts keeps for the whole session
+    Settings.load(store).set('currency', 'USD');
+    Settings.load(store).set('simConstantEuros', true);
+    stale.set('lastRoute', '/app/calc');
+
+    const reloaded = Settings.load(store);
+    expect(reloaded.get('lastRoute')).toBe('/app/calc');
+    expect(reloaded.get('currency')).toBe('USD');
+    expect(reloaded.get('simConstantEuros')).toBe(true);
+  });
+
   test('corrupted payload falls back to defaults', () => {
     const store = new FakeStore();
     store.setItem('ccm.settings', '{not json');

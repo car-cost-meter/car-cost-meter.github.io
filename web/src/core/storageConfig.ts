@@ -1,5 +1,5 @@
 import type { StorageConfig } from 'ts-cloud-storage-manager';
-import { vehicleGrains } from '../domain/payload.js';
+import { syncGrains } from '../domain/payload.js';
 
 // OAuth app credentials — register the app in the Dropbox and Microsoft
 // Entra consoles (PKCE public clients), see README. Placeholders until then.
@@ -15,8 +15,9 @@ export const STORAGE_CONFIG: StorageConfig = {
   fileName: 'car-cost-meter.json',
   dropbox: { appKey: DROPBOX_APP_KEY },
   oneDrive: { clientId: ONEDRIVE_CLIENT_ID },
-  // Offline-first sync with per-vehicle merge (one grain per vehicle);
+  // Offline-first sync with per-item merge (one grain per vehicle and per
+  // simulation);
   // remote updates wait for the banner's update button instead of
   // reloading data under the user's eyes.
-  sync: { grains: vehicleGrains, eagerPull: false }
+  sync: { grains: syncGrains, eagerPull: false }
 };

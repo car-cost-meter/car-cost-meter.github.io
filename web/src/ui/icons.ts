@@ -85,7 +85,7 @@ export const MOTORWAY_ICON = svg(
   '<line x1="4" y1="10" x2="20" y2="10"/>' +
   '<line x1="12" y1="4" x2="12" y2="20" stroke-dasharray="2.5 3"/>');
 
-/** "Copy" (station report dialog) — two overlapping rectangles. */
+/** "Copy" (station report dialog, duplicate a simulation) — two overlapping rectangles. */
 export const COPY_ICON = svg(
   '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>');
 
@@ -141,3 +141,20 @@ export const OTHER_ICON = svgEmoji(
 
 export const RESALE_ICON = svgEmoji(
   '<polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/>', 16);
+
+export const VEHICLE_TYPE_ICONS: Record<string, string> = {
+  car: CAR_ICON,
+  utility: VAN_ICON,
+  motorcycle: MOTORCYCLE_ICON
+};
+
+/** Energy stream icons shown on the card's chip (hybrid shows both). */
+export const ENERGY_STREAM_ICONS: Record<string, string> = {
+  fuel: FUEL_ICON,
+  electric: BATTERY_ICON,
+  hybrid: `${FUEL_ICON}${BATTERY_ICON}`
+};
+
+/** "Delete" (simulation cards) — trash can. */
+export const TRASH_ICON = svg(
+  '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>');

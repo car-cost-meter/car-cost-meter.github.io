@@ -3,6 +3,7 @@ import { Settings } from './core/settings.js';
 import type { Theme } from './core/settings.js';
 import { AppStore } from './core/AppStore.js';
 import { parseRoute, isAppRoot, listPath, simulatorPath, stationsPath, vehiclePath, connectPath } from './core/route.js';
+import { isSimulatorRoute } from './ui/SimulatorView.js';
 import { STORAGE_CONFIG, ONEDRIVE_CLIENT_ID } from './core/storageConfig.js';
 import { refreshFuelDataIfStale } from './domain/fuelStations.js';
 import { DashboardView } from './ui/DashboardView.js';
@@ -161,7 +162,7 @@ async function bootApp(appRoot: HTMLElement): Promise<void> {
       return; // never stored in lastRoute — it is an entry point, not a screen
     }
     if (route.kind === 'vehicle') dashboard.showVehicleById(route.id);
-    else if (route.kind === 'simulator') dashboard.showSimulator();
+    else if (isSimulatorRoute(route)) dashboard.showSimulator(route);
     else if (route.kind === 'stations') dashboard.showStations();
     else dashboard.showList();
     // Remember the resolved screen — the bare root (kept for auth queries)
@@ -184,10 +185,12 @@ async function bootApp(appRoot: HTMLElement): Promise<void> {
   dashboard.onVehicleGone = () => navigate(listPath(), true);
   dashboard.onLogout = () => { void store.logout(); };
   dashboard.onSimulator = () => navigate(simulatorPath());
+  dashboard.onNavigate = navigate;
   dashboard.onStations = () => navigate(stationsPath());
   // Contextual help: each screen links to its own help chapter.
   dashboard.onHelp = (kind) => {
-    const slug = kind === 'stations' ? 'stations' : kind === 'simulator' ? 'simulateur' : 'vehicules';
+    const slug = kind === 'stations' ? 'stations'
+      : kind === 'simulator' || kind === 'simulation' || kind === 'newSimulation' || kind === 'compare' ? 'simulateur' : 'vehicules';
     window.location.href = `${I18n.language === 'en' ? '/en/help/' : '/help/'}${slug}/`;
   };
   dashboard.onSettings = () => SettingsModal.open(settings, (patch) => {

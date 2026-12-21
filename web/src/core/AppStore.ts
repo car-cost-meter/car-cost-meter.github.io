@@ -1,8 +1,10 @@
 import { EventBus } from './EventBus.js';
 import { Vehicle } from '../domain/Vehicle.js';
-import { createVehicle, defaultData, exportPayload, hydrateVehicles } from '../domain/payload.js';
+import { createVehicle, defaultData, exportPayload, hydrateSimulations, hydrateVehicles } from '../domain/payload.js';
 import type { ExportPayload } from '../domain/payload.js';
 import type { VehicleData } from '../domain/Vehicle.js';
+import { createSimulation } from '../domain/simulation.js';
+import type { SimulationData } from '../domain/simulation.js';
 import type { StorageManager, SyncStatus } from 'ts-cloud-storage-manager';
 import { ReadOnlyProvider } from 'ts-cloud-storage-manager';
 
@@ -24,6 +26,8 @@ export interface AppState {
   isAuthenticated: boolean;
   isLoading: boolean;
   vehicles: Vehicle[];
+  /** Pre-purchase simulations, in creation order. */
+  simulations: SimulationData[];
 }
 
 export class AppStore extends EventBus<AppStoreEvents> {
@@ -42,7 +46,8 @@ export class AppStore extends EventBus<AppStoreEvents> {
     this.state = {
       isAuthenticated: false,
       isLoading: true,
-      vehicles: []
+      vehicles: [],
+      simulations: []
     };
   }
 
@@ -128,7 +133,7 @@ export class AppStore extends EventBus<AppStoreEvents> {
   }
 
   getExportPayload(): ExportPayload {
-    return exportPayload(this.state.vehicles);
+    return exportPayload(this.state.vehicles, this.state.simulations);
   }
 
   /**
@@ -171,8 +176,36 @@ export class AppStore extends EventBus<AppStoreEvents> {
     await this.save();
   }
 
+  findSimulation(id: string): SimulationData | undefined {
+    return this.state.simulations.find(s => s.id === id);
+  }
+
+  /** Creates a simulation (defaults overridden by `patch`) and persists it. */
+  async addSimulation(name: string, patch: Partial<Omit<SimulationData, 'id'>> = {}): Promise<SimulationData> {
+    const simulation = createSimulation(name, patch);
+    this.state.simulations.push(simulation);
+    this.emit('state:changed', this.state);
+    await this.save();
+    return simulation;
+  }
+
+  async updateSimulation(id: string, patch: Partial<Omit<SimulationData, 'id'>>): Promise<void> {
+    const simulation = this.findSimulation(id);
+    if (!simulation) return;
+    Object.assign(simulation, patch);
+    this.emit('state:changed', this.state);
+    await this.save();
+  }
+
+  async removeSimulation(id: string): Promise<void> {
+    this.state.simulations = this.state.simulations.filter(s => s.id !== id);
+    this.emit('state:changed', this.state);
+    await this.save();
+  }
+
   _hydrateState(rawData: Partial<ExportPayload>): void {
     this.state.vehicles = hydrateVehicles(rawData);
+    this.state.simulations = hydrateSimulations(rawData);
   }
 
   /** Remote data adopted by the sync engine — rehydrate + notify. */

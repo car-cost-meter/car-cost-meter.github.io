@@ -1,5 +1,6 @@
 import { I18n } from '../core/I18n.js';
 import { formatDistance, activeUnits } from '../core/units.js';
+import { Settings } from '../core/settings.js';
 import type { AppStore, AppState } from '../core/AppStore.js';
 import type { StorageManager, ProviderName } from 'ts-cloud-storage-manager';
 import type { Vehicle } from '../domain/Vehicle.js';
@@ -7,9 +8,10 @@ import { componentStyles } from './componentStyles.js';
 import { escapeHtml } from './format.js';
 import { VehicleDetailView } from './VehicleDetailView.js';
 import type { CostSubTab, Tab } from './VehicleDetailView.js';
-import { SimulatorView } from './SimulatorView.js';
+import { SimulatorView, isSimulatorRoute } from './SimulatorView.js';
+import type { Navigate, SimulatorRoute } from './SimulatorView.js';
 import { FuelStationsView } from './FuelStationsView.js';
-import { ADD_ICON, CAR_ICON, VAN_ICON, MOTORCYCLE_ICON, SETTINGS_ICON, LOGOUT_ICON, SIMULATOR_ICON, IMPORT_ICON, EXPORT_ICON, FUEL_ICON, BATTERY_ICON, MENU_ICON, HELP_ICON, VEHICLES_ICON } from './icons.js';
+import { ADD_ICON, CAR_ICON, VEHICLE_TYPE_ICONS, ENERGY_STREAM_ICONS, SETTINGS_ICON, LOGOUT_ICON, SIMULATOR_ICON, IMPORT_ICON, EXPORT_ICON, FUEL_ICON, BATTERY_ICON, MENU_ICON, HELP_ICON, VEHICLES_ICON } from './icons.js';
 
 const CSS = `
 .vehicle-grid {
@@ -140,21 +142,8 @@ const CSS = `
 }
 `;
 
-const VEHICLE_TYPE_ICONS: Record<string, string> = {
-  car: CAR_ICON,
-  utility: VAN_ICON,
-  motorcycle: MOTORCYCLE_ICON
-};
-
-/** Energy stream icons shown on the card's chip (hybrid shows both). */
-const ENERGY_STREAM_ICONS: Record<string, string> = {
-  fuel: FUEL_ICON,
-  electric: BATTERY_ICON,
-  hybrid: `${FUEL_ICON}${BATTERY_ICON}`
-};
-
 /** The screen currently occupying the content area — driven by the URL. */
-type Screen = { kind: 'list' } | { kind: 'vehicle'; id: string } | { kind: 'simulator' } | { kind: 'stations' };
+type Screen = { kind: 'list' } | { kind: 'vehicle'; id: string } | SimulatorRoute | { kind: 'stations' };
 
 export class DashboardView {
   /** The provider picker hands the picked name here (wired by main.ts). */
@@ -169,6 +158,8 @@ export class DashboardView {
   onLogout?: () => void;
   onDemo?: () => void;
   onSimulator?: () => void;
+  /** Navigation requested from inside the simulator screens. */
+  onNavigate?: Navigate;
   onStations?: () => void;
   onSettings?: () => void;
   /** Help button — receives the active screen kind so main.ts can point
@@ -336,7 +327,7 @@ export class DashboardView {
       // Tool screens (simulator, stations) don't depend on the session —
       // they stay mounted while auth resolves in the background; only
       // auth-dependent content is replaced by the connecting placeholder.
-      if (this.screen.kind === 'simulator' || this.screen.kind === 'stations') return;
+      if (isSimulatorRoute(this.screen) || this.screen.kind === 'stations') return;
       const content = this.root.querySelector('#dashboard-content');
       if (content) content.innerHTML = `<p class="empty-state">${I18n.t('auth.connecting')}</p>`;
     }
@@ -375,9 +366,10 @@ export class DashboardView {
   }
 
   private screen: Screen = { kind: 'list' };
-  /** Language+units the mounted tool screen was rendered with — a
+  /** Language+units+… the mounted tool screen was rendered with — a
    *  settings change remounts it so its labels refresh. */
   private toolRenderKey?: string;
+  private simulator?: SimulatorView;
   private detailView?: VehicleDetailView;
 
   /** Vehicle list screen — `/app/`. */
@@ -393,9 +385,10 @@ export class DashboardView {
     this.render(this.store.state);
   }
 
-  /** Simulator screen — `/app/calc`; usable without an account. */
-  showSimulator(): void {
-    this.screen = { kind: 'simulator' };
+  /** Simulator screens — `/app/calc/**`; usable without an account (as an
+   *  unsaved draft). */
+  showSimulator(route: SimulatorRoute = { kind: 'simulator' }): void {
+    this.screen = route;
     this.render(this.store.state);
   }
 
@@ -420,23 +413,24 @@ export class DashboardView {
 
   /** Tool screen host (simulator, stations): no vehicle breadcrumb —
    *  the toolbar "vehicles" icon is the way back. The tool is re-mounted
-   *  only when its marker disappeared: state:changed re-renders keep it
-   *  (typed fields, results survive), while a showLoading wipe or a
-   *  screen change rebuilds it. */
-  private renderTool(kind: 'simulator' | 'stations', mount: (content: HTMLElement) => void): void {
+   *  only when its marker disappeared or `key` changed: state:changed
+   *  re-renders keep it (typed fields survive) and only call `refresh`,
+   *  while a showLoading wipe or a screen change rebuilds it. */
+  private renderTool(
+    kind: 'simulator' | 'stations', key: string, mount: (content: HTMLElement) => void, refresh?: () => void
+  ): void {
     const bc = this.root.querySelector('#breadcrumb-root') as HTMLElement;
     bc.hidden = true;
     bc.innerHTML = '';
     const content = this.root.querySelector('#dashboard-content') as HTMLElement;
     content.classList.remove('detail-mode');
     content.classList.toggle('tool-fill', kind === 'stations');
-    // A language/units change also remounts — the tool's labels were
-    // rendered with the previous settings and state:changed keeps the DOM.
-    const renderKey = `${I18n.language}|${activeUnits()}`;
     if ((content.firstElementChild as HTMLElement | null)?.dataset.tool !== kind
-      || this.toolRenderKey !== renderKey) {
+      || this.toolRenderKey !== key) {
       mount(content);
-      this.toolRenderKey = renderKey;
+      this.toolRenderKey = key;
+    } else {
+      refresh?.();
     }
   }
 
@@ -447,12 +441,18 @@ export class DashboardView {
     if (this.loading) return;
     const screen = this.screen;
     // Tool screens are usable without an account.
-    if (screen.kind === 'simulator') {
-      this.renderTool('simulator', c => new SimulatorView(c).render());
+    // A language, units, currency or sign-in change also remounts: the
+    // tool's labels were rendered with the previous settings.
+    const settingsKey = `${I18n.language}|${activeUnits()}|${Settings.load().get('currency')}`;
+    if (isSimulatorRoute(screen)) {
+      this.renderTool('simulator', `${settingsKey}|${state.isAuthenticated}|${JSON.stringify(screen)}`, c => {
+        this.simulator = new SimulatorView(c, this.store, screen, this.onNavigate ?? (() => undefined));
+        this.simulator.render();
+      }, () => this.simulator?.refresh());
       return;
     }
     if (screen.kind === 'stations') {
-      this.renderTool('stations', c => new FuelStationsView(c).render());
+      this.renderTool('stations', settingsKey, c => new FuelStationsView(c).render());
       return;
     }
     if (!state.isAuthenticated) {

@@ -172,7 +172,16 @@ const simBody = (d: Dict, root: string): string => `
 <a class="help-back" href="../">${te(d, 'help.back')}</a>
 <h1>${te(d, 'help.simTitle')}</h1>
 <p>${te(d, 'help.simIntro')}</p>
-<p class="help-todo">${te(d, 'help.simTodo')}</p>
+<h2>${te(d, 'help.simScenariosTitle')}</h2>
+<p>${te(d, 'help.simScenarios')}</p>
+<h2>${te(d, 'help.simFinancingTitle')}</h2>
+<p>${te(d, 'help.simFinancing')}</p>
+<h2>${te(d, 'help.simRestorationTitle')}</h2>
+<p>${te(d, 'help.simRestoration')}</p>
+<h2>${te(d, 'help.simConstantTitle')}</h2>
+<p>${te(d, 'help.simConstant')}</p>
+<h2>${te(d, 'help.simCompareTitle')}</h2>
+<p>${te(d, 'help.simCompare')}</p>
 <p class="help-links"><a href="${root}app/calc">${te(d, 'help.simTry')} →</a></p>`;
 
 interface Chapter {

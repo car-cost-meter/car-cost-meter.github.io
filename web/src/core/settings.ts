@@ -35,6 +35,12 @@ export interface AppSettings {
   fuelOpenOnly?: boolean;
   /** Whether the fuel-stations filter panel is collapsed. */
   fuelFiltersCollapsed?: boolean;
+  /** Simulations: show amounts in constant euros (assumed inflation below). */
+  simConstantEuros?: boolean;
+  /** Simulations: assumed annual inflation, percent (default 2). */
+  simInflationPct?: number;
+  /** Simulation editor sections the user folded (section keys). */
+  simClosedSections?: string[];
   /** Columns hidden in the vehicle summary table ([] = all shown). */
   analysisHiddenColumns?: string[];
 }
@@ -87,7 +93,16 @@ export class Settings {
   set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {
     this.values[key] = value;
     try {
-      this.store.setItem(STORAGE_KEY, JSON.stringify(this.values));
+      // Settings are loaded by many parts of the app (each `load()` is its own
+      // copy): write the key onto what is stored now, not the whole possibly
+      // outdated copy — or the last route saved on navigation would silently
+      // undo every setting changed elsewhere since this copy was loaded.
+      let stored: Partial<AppSettings> = {};
+      try {
+        const raw = this.store.getItem(STORAGE_KEY);
+        if (raw) stored = JSON.parse(raw) as Partial<AppSettings>;
+      } catch { /* corrupted payload — replaced below */ }
+      this.store.setItem(STORAGE_KEY, JSON.stringify({ ...stored, [key]: value }));
     } catch { /* quota / privacy mode — keep the in-memory value */ }
   }
 }

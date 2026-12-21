@@ -1,5 +1,5 @@
 {
-  "version": "1.1",
+  "version": "1.2",
   "vehicles": [
     {
       "id": "veh-golf",
@@ -3663,6 +3663,74 @@
           "odometerKm": 37000
         }
       ]
+    }
+  ],
+  "simulations": [
+    {
+      "vehicleType": "car",
+      "energyType": "fuel",
+      "kmPerYear": 12000,
+      "insurancePerYear": 620,
+      "maintenancePerYear": 380,
+      "otherPerYear": 0,
+      "consumption": 5.4,
+      "energyPrice": 1.78,
+      "registrationFee": 220,
+      "id": "sim-clio-cash",
+      "name": "Clio d'occasion — comptant",
+      "financing": "cash",
+      "initialAmount": 14500,
+      "instalment": 0,
+      "instalments": 0,
+      "optionAmount": 0,
+      "optionExercised": false,
+      "durationMonths": 60,
+      "resaleValue": 7000,
+      "restorationCost": 250
+    },
+    {
+      "vehicleType": "car",
+      "energyType": "fuel",
+      "kmPerYear": 12000,
+      "insurancePerYear": 620,
+      "maintenancePerYear": 380,
+      "otherPerYear": 0,
+      "consumption": 5.4,
+      "energyPrice": 1.78,
+      "registrationFee": 220,
+      "id": "sim-clio-credit",
+      "name": "Clio d'occasion — crédit 48 mois",
+      "financing": "credit",
+      "initialAmount": 2000,
+      "instalment": 285,
+      "instalments": 48,
+      "optionAmount": 0,
+      "optionExercised": false,
+      "durationMonths": 60,
+      "resaleValue": 7000,
+      "restorationCost": 250
+    },
+    {
+      "vehicleType": "car",
+      "energyType": "fuel",
+      "kmPerYear": 12000,
+      "insurancePerYear": 620,
+      "maintenancePerYear": 250,
+      "otherPerYear": 0,
+      "consumption": 5.4,
+      "energyPrice": 1.78,
+      "registrationFee": 220,
+      "id": "sim-clio-loa",
+      "name": "Clio neuve — LOA 36 mois",
+      "financing": "loa",
+      "initialAmount": 1500,
+      "instalment": 239,
+      "instalments": 36,
+      "optionAmount": 9800,
+      "optionExercised": false,
+      "durationMonths": 37,
+      "resaleValue": 0,
+      "restorationCost": 600
     }
   ]
 }

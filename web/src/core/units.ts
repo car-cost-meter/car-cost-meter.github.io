@@ -81,3 +81,45 @@ export function formatElecConsumption(kwhPer100km: number, units: UnitSystem): s
   }
   return `${I18n.formatNumber(kwhPer100km, { maximumFractionDigits: 1 })} kWh/100km`;
 }
+
+/** Energy stream of a consumption or a price: litres of fuel or kWh. */
+export type EnergyStream = 'fuel' | 'electric';
+
+/**
+ * Consumption per 100 km (litres or kWh) as shown in an input: imperial
+ * fuel is US mpg (K / l100), imperial electricity kWh per mile — the same
+ * figures `formatFuelConsumption` / `formatElecConsumption` print.
+ */
+export function consumptionToDisplay(per100km: number, energy: EnergyStream, units: UnitSystem): number {
+  if (units !== 'imperial') return per100km;
+  if (energy === 'electric') return per100km / 100 / KM_PER_MILE;
+  return per100km > 0 ? L100_TO_MPG / per100km : 0;
+}
+
+/** Inverse of {@link consumptionToDisplay}. */
+export function displayToConsumption(value: number, energy: EnergyStream, units: UnitSystem): number {
+  if (units !== 'imperial') return value;
+  if (energy === 'electric') return value * 100 * KM_PER_MILE;
+  return value > 0 ? L100_TO_MPG / value : 0;
+}
+
+export function consumptionUnit(energy: EnergyStream, units: UnitSystem): string {
+  if (energy === 'electric') return units === 'imperial' ? 'kWh/mi' : 'kWh/100km';
+  return units === 'imperial' ? 'mpg' : 'L/100km';
+}
+
+/** Price of a litre or kWh as shown in an input — fuel is per US gallon
+ *  when imperial (electricity is per kWh whatever the units). */
+export function energyPriceToDisplay(perUnit: number, energy: EnergyStream, units: UnitSystem): number {
+  return energy === 'fuel' && units === 'imperial' ? perUnit * LITRES_PER_US_GAL : perUnit;
+}
+
+/** Inverse of {@link energyPriceToDisplay}. */
+export function displayToEnergyPrice(value: number, energy: EnergyStream, units: UnitSystem): number {
+  return energy === 'fuel' && units === 'imperial' ? value / LITRES_PER_US_GAL : value;
+}
+
+/** Volume unit the price is quoted per: L, gal or kWh. */
+export function energyPriceUnit(energy: EnergyStream, units: UnitSystem): string {
+  return energy === 'electric' ? 'kWh' : volumeUnit(units);
+}
