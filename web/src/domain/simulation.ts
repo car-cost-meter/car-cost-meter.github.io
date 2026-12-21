@@ -77,7 +77,8 @@ export const TYPICAL_ENERGY: Record<SimEnergy, { consumption: number; price: num
   electric: { consumption: 16, price: 0.25 }
 };
 
-/** A new simulation with the figures of a typical used car bought cash. */
+/** A blank simulation: nothing entered yet (every amount is 0), and the first
+ *  choice of each menu. No figure is made up on the user's behalf. */
 export function defaultSimulation(name: string, id: string = newId()): SimulationData {
   return {
     id,
@@ -85,21 +86,21 @@ export function defaultSimulation(name: string, id: string = newId()): Simulatio
     vehicleType: 'car',
     energyType: 'fuel',
     financing: 'cash',
-    initialAmount: 20000,
+    initialAmount: 0,
     registrationFee: 0,
     instalment: 0,
     instalments: 0,
     optionAmount: 0,
     optionExercised: false,
-    durationMonths: 60,
-    resaleValue: 12000,
+    durationMonths: 0,
+    resaleValue: 0,
     restorationCost: 0,
-    kmPerYear: 15000,
-    insurancePerYear: 700,
-    maintenancePerYear: 400,
+    kmPerYear: 0,
+    insurancePerYear: 0,
+    maintenancePerYear: 0,
     otherPerYear: 0,
-    consumption: TYPICAL_ENERGY.fuel.consumption,
-    energyPrice: TYPICAL_ENERGY.fuel.price
+    consumption: 0,
+    energyPrice: 0
   };
 }
 

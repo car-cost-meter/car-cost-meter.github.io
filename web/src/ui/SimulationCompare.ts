@@ -7,7 +7,7 @@ import type { SimulationData, SimulationResult } from '../domain/simulation.js';
 import { componentStyles } from './componentStyles.js';
 import { escapeHtml, formatAmount } from './format.js';
 import {
-  bindConstantEuros, constantEurosHtml, constantEurosNote, currentFactor, ensureSimulationStyles,
+  currentFactor, ensureSimulationStyles,
   financingLabel, formatMonths, LINE_COLORS, lineLabel, stackedBarHtml
 } from './simulationShared.js';
 import type { Navigate } from './SimulatorView.js';
@@ -87,7 +87,6 @@ export class SimulationCompare {
           <div class="form-group"><label for="sim-b">${I18n.t('sim.scenarioB')}</label>
             <select id="sim-b" class="form-control">${options(second, first)}</select></div>
         </div>
-        ${constantEurosHtml()}
         <div id="sim-compare-body"></div>
       </div>`;
 
@@ -99,12 +98,16 @@ export class SimulationCompare {
         this.navigate(comparePath(a, b));
       });
     }
-    bindConstantEuros(this.host, () => this.renderBody());
     this.renderBody();
   }
 
   refresh(): void {
     this.render();
+  }
+
+  /** The constant-euros choice changed: the figures follow. */
+  optionsChanged(): void {
+    this.renderBody();
   }
 
   private scenarios(): [Scenario, Scenario] | undefined {
@@ -125,7 +128,6 @@ export class SimulationCompare {
     }
     const [A, B] = pair;
     body.innerHTML = `
-      ${constantEurosNote()}
       <p class="sim-verdict">${this.verdict(A, B)}</p>
       ${this.barsHtml(A, B)}
       <div class="sim-basis" role="group" aria-label="${I18n.t('sim.basis')}">

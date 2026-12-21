@@ -141,6 +141,16 @@ describe('constant euros', () => {
   });
 });
 
+describe('defaultSimulation', () => {
+  test('is blank: no amount is made up, menus take their first choice', () => {
+    const sim = defaultSimulation('X', 'a');
+    for (const key of ['initialAmount', 'durationMonths', 'resaleValue', 'kmPerYear', 'insurancePerYear', 'consumption', 'energyPrice'] as const) {
+      expect(sim[key]).toBe(0);
+    }
+    expect([sim.vehicleType, sim.energyType, sim.financing]).toEqual(['car', 'fuel', 'cash']);
+  });
+});
+
 describe('hydrateSimulation', () => {
   test('fills the defaults of a partial record and drops unknown fields', () => {
     const sim = hydrateSimulation({ id: 'a', name: 'Clio', financing: 'lld', junk: 1 })!;

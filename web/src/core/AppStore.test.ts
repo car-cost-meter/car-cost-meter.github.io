@@ -96,7 +96,7 @@ describe('AppStore', () => {
     const store = new AppStore(fakeManager(raw as unknown as ExportPayload));
     await store.init();
     expect(store.state.simulations).toHaveLength(1);
-    expect(store.state.simulations[0]).toMatchObject({ id: 's1', name: 'Zoe LLD', financing: 'lld', durationMonths: 60 });
+    expect(store.state.simulations[0]).toMatchObject({ id: 's1', name: 'Zoe LLD', financing: 'lld', durationMonths: 0 });
   });
 
   test('exportPayload of an empty store is the default data', () => {

@@ -5,7 +5,7 @@ import {
   activeUnits, consumptionToDisplay, consumptionUnit, displayToConsumption, displayToEnergyPrice,
   displayToKm, distanceUnit, energyPriceUnit, energyPriceToDisplay, kmToDisplay
 } from '../core/units.js';
-import { comparePath, connectPath, simulatorPath, simulationPath } from '../core/route.js';
+import { connectPath, simulatorPath } from '../core/route.js';
 import type { AppStore } from '../core/AppStore.js';
 import { VEHICLE_TYPES } from '../domain/events.js';
 import type { VehicleType } from '../domain/events.js';
@@ -14,11 +14,9 @@ import {
 } from '../domain/simulation.js';
 import type { SimEnergy, SimFinancing, SimulationData, SimulationResult } from '../domain/simulation.js';
 import { componentStyles } from './componentStyles.js';
-import { ConfirmDialog } from './ConfirmDialog.js';
-import { PromptDialog } from './PromptDialog.js';
 import { escapeHtml, formatAmount } from './format.js';
 import {
-  bindConstantEuros, constantEurosHtml, constantEurosNote, currentFactor, ensureSimulationStyles,
+  currentFactor, ensureSimulationStyles,
   financingLabel, formatMonths, formatPerDistance, kpiHtml, linesHtml, renderSimulationNotFound, stackedBarHtml
 } from './simulationShared.js';
 import type { Navigate } from './SimulatorView.js';
@@ -45,7 +43,9 @@ const CSS = `
 .sim-check label { display: flex; align-items: center; gap: var(--space-xs); padding-bottom: 0.4rem; }
 .sim-actions { display: flex; justify-content: flex-end; min-height: 2.4rem; }
 .sim-horizon { margin: 0 0 var(--space-sm); }
-.sim-compare-with { width: auto; max-width: 14rem; }
+.sim-form summary.form-section-title { cursor: pointer; list-style-position: inside; margin-bottom: var(--space-sm); }
+.sim-form details:not([open]) > summary.form-section-title { margin-bottom: 0; }
+.sim-form summary.form-section-title.has-invalid { color: var(--danger); }
 /* Narrow screens: every pixel of width goes to the fields. */
 @media (max-width: 599px) {
   .sim-page { padding: var(--space-sm); }
@@ -60,16 +60,15 @@ interface FormState { sim: SimulationData; valid: boolean }
 /**
  * Edits one simulation. Results follow the form live; the simulation is
  * only written when the user saves it (the button appears once the form
- * differs from what is stored). Without an account there is nothing to
- * save to — the editor then works on an unsaved draft.
+ * differs from what is stored). A simulation to create starts as a blank
+ * form and exists only once "Create" is pressed. Without an account there
+ * is nothing to save to — the editor then works on an unsaved draft.
  */
 export class SimulationEditor {
-  private readonly draft: boolean;
+  /** edit: a stored simulation; create: a new one, not stored yet; draft: no account, never stored. */
+  private readonly mode: 'edit' | 'create' | 'draft';
   private readonly base: SimulationData;
   private baseline = '';
-  /** The simulation is being deleted and the screen is about to change:
-   *  the store notification must not flash "no longer exists". */
-  private leaving = false;
   /** Imperial users see rounded figures: a converted field left as displayed
    *  keeps its stored metric value instead of drifting through the round trip. */
   private readonly pinned = new Map<string, { raw: string; value: number }>();
@@ -82,13 +81,13 @@ export class SimulationEditor {
   ) {
     ensureSimulationStyles();
     componentStyles('sim-editor', CSS);
-    this.draft = saved === undefined;
+    this.mode = saved !== undefined ? 'edit' : store.state.isAuthenticated ? 'create' : 'draft';
     this.base = saved ?? defaultSimulation('');
   }
 
   /** The simulation as last read from the store (or the draft's own object). */
   private get stored(): SimulationData {
-    return this.draft ? this.base : this.store.findSimulation(this.base.id) ?? this.base;
+    return this.mode === 'edit' ? this.store.findSimulation(this.base.id) ?? this.base : this.base;
   }
 
   render(): void {
@@ -96,43 +95,43 @@ export class SimulationEditor {
     const currency = Settings.load().get('currency');
     const sim = this.stored;
     const du = distanceUnit(units);
+    // A simulation to create starts with empty fields: nothing is assumed for the user.
+    const shown = (value: number): string => this.mode === 'edit' ? asInput(value) : '';
     const money = (id: string, value: number, label = ''): string => `
       <div class="form-group" id="${id}-group"><label for="${id}">${label}</label>
-        <input id="${id}" class="form-control" type="text" inputmode="decimal" data-formula value="${asInput(value)}" /></div>`;
+        <input id="${id}" class="form-control" type="text" inputmode="decimal" data-formula placeholder="0" value="${shown(value)}" /></div>`;
     const count = (id: string, value: number, label = ''): string => `
       <div class="form-group" id="${id}-group"><label for="${id}">${label}</label>
-        <input id="${id}" class="form-control" type="number" min="0" step="1" value="${asInput(value)}" /></div>`;
+        <input id="${id}" class="form-control" type="number" min="0" step="1" placeholder="0" value="${shown(value)}" /></div>`;
     const select = (id: string, label: string, options: [string, string][], current: string): string => `
       <div class="form-group"><label for="${id}">${label}</label>
         <select id="${id}" class="form-control">${options.map(([v, l]) =>
           `<option value="${v}" ${v === current ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
-    const others = this.store.state.simulations.filter(s => s.id !== sim.id);
+    const closed = new Set(Settings.load().get('simClosedSections') ?? []);
+    /** A collapsible chapter of the form — folded state is remembered on the device. */
+    const section = (key: string, title: string, body: string): string => `
+      <details class="form-section" data-section="${key}" ${closed.has(key) ? '' : 'open'}>
+        <summary class="form-section-title">${title}</summary>
+        ${body}
+      </details>`;
 
     this.host.innerHTML = `
       <div class="sim-page" data-tool="simulator">
         <div class="sim-head">
-          ${this.draft ? '<span></span>' : `<a class="sim-back" id="sim-back">← ${I18n.t('sim.title')}</a>`}
-          ${this.draft ? '' : `<div class="sim-head-actions">
-            ${others.length === 0 ? '' : `<select id="sim-compare-with" class="form-control sim-compare-with">
-              <option value="">${I18n.t('sim.compareWith')}</option>
-              ${others.map(o => `<option value="${o.id}">${escapeHtml(o.name)}</option>`).join('')}
-            </select>`}
-            <button type="button" class="btn-secondary" id="sim-duplicate">${I18n.t('sim.duplicate')}</button>
-            <button type="button" class="btn-danger" id="sim-delete">${I18n.t('common.delete')}</button>
-          </div>`}
+          ${this.mode === 'draft' ? '<span></span>' : `<a class="sim-back" id="sim-back">← ${I18n.t('sim.title')}</a>`}
         </div>
-        ${this.draft ? `<p class="sim-note">${I18n.t('sim.draftNote')} <a id="sim-login">${I18n.t('sim.draftLogin')}</a></p>` : ''}
+        ${this.mode === 'draft' ? `<p class="sim-note">${I18n.t('sim.draftNote')} <a id="sim-login">${I18n.t('sim.draftLogin')}</a></p>` : ''}
         <div class="sim-layout">
           <section class="card sim-card sim-form">
-            <div class="form-section"><div class="form-section-title">${I18n.t('sim.sectionVehicle')}</div>
+            ${section('vehicle', I18n.t('sim.sectionVehicle'), `
               <div class="form-group"><label for="sim-name">${I18n.t('sim.name')} *</label>
                 <input id="sim-name" class="form-control" type="text" required value="${escapeHtml(sim.name)}" /></div>
               ${select('sim-type', I18n.t('vehicles.vehicleType'),
                 VEHICLE_TYPES.map(t => [t, I18n.t(`vehicleType.${t}`)]), sim.vehicleType)}
               ${select('sim-energy-type', I18n.t('vehicles.energyType'),
                 SIM_ENERGIES.map(e => [e, I18n.t(`energy.${e}`)]), sim.energyType)}
-            </div>
-            <div class="form-section"><div class="form-section-title">${I18n.t('sim.sectionAcquisition')}</div>
+            `)}
+            ${section('acquisition', I18n.t('sim.sectionAcquisition'), `
               ${select('sim-financing', I18n.t('detail.acqFinancing'),
                 SIM_FINANCINGS.map(f => [f, financingLabel(f)]), sim.financing)}
               <div class="sim-grid">
@@ -149,14 +148,14 @@ export class SimulationEditor {
               </div>
               ${count('sim-duration', sim.durationMonths, I18n.t('sim.duration'))}
               <p class="sim-muted" id="sim-duration-note">${I18n.t('sim.durationRented')}</p>
-            </div>
-            <div class="form-section"><div class="form-section-title">${I18n.t('sim.sectionEnd')}</div>
+            `)}
+            ${section('end', I18n.t('sim.sectionEnd'), `
               <div class="sim-grid">
                 ${money('sim-resale', sim.resaleValue, `${I18n.t('sim.resaleValue')} (${currency})`)}
                 ${money('sim-restoration', sim.restorationCost)}
               </div>
-            </div>
-            <div class="form-section"><div class="form-section-title">${I18n.t('sim.sectionUsage')}</div>
+            `)}
+            ${section('usage', I18n.t('sim.sectionUsage'), `
               <div class="sim-grid">
                 ${money('sim-km', Math.round(kmToDisplay(sim.kmPerYear, units)), `${I18n.t('sim.kmPerYear')} (${du})`)}
                 ${money('sim-insurance', sim.insurancePerYear, `${I18n.t('categories.insurance')} (${currency}/${I18n.t('sim.perYear')})`)}
@@ -165,12 +164,11 @@ export class SimulationEditor {
                 ${money('sim-conso', round(consumptionToDisplay(sim.consumption, sim.energyType, units)))}
                 ${money('sim-price', round(energyPriceToDisplay(sim.energyPrice, sim.energyType, units), 4))}
               </div>
-            </div>
-            ${this.draft ? '' : `<div class="sim-actions"><button type="button" class="btn-primary" id="sim-save">${I18n.t('common.save')}</button></div>`}
+            `)}
+            ${this.mode === 'draft' ? '' : `<div class="sim-actions"><button type="button" class="btn-primary" id="sim-save">${I18n.t(this.mode === 'create' ? 'sim.create' : 'common.save')}</button></div>`}
           </section>
           <section class="card sim-card">
             <h3>${I18n.t('sim.results')}</h3>
-            ${constantEurosHtml()}
             <div id="sim-results"></div>
           </section>
         </div>
@@ -180,14 +178,20 @@ export class SimulationEditor {
     this.baseline = this.snapshot();
     this.pin(this.stored);
     this.update();
+    if (this.mode === 'create') this.input('sim-name').focus();
   }
 
   /** Called when the store changed: leave the form alone unless the
    *  simulation is gone. */
   refresh(): void {
-    if (!this.leaving && !this.draft && this.store.findSimulation(this.base.id) === undefined) {
+    if (this.mode === 'edit' && this.store.findSimulation(this.base.id) === undefined) {
       renderSimulationNotFound(this.host, () => this.navigate(simulatorPath()));
     }
+  }
+
+  /** The constant-euros choice changed: the inputs stay, the figures follow. */
+  optionsChanged(): void {
+    this.showResults();
   }
 
   private input(id: string): HTMLInputElement {
@@ -200,25 +204,34 @@ export class SimulationEditor {
 
   private bind(): void {
     const form = this.host.querySelector<HTMLElement>('.sim-form')!;
-    // A figure per litre means nothing per kWh: a new energy restarts from typical values.
+    // A figure per litre means nothing per kWh: a stored simulation restarts
+    // from typical values, a new one from empty fields.
     this.select('sim-energy-type').addEventListener('change', () => {
       const energy = this.select('sim-energy-type').value as SimEnergy;
       const units = activeUnits();
-      this.input('sim-conso').value = asInput(round(consumptionToDisplay(TYPICAL_ENERGY[energy].consumption, energy, units)));
-      this.input('sim-price').value = asInput(round(energyPriceToDisplay(TYPICAL_ENERGY[energy].price, energy, units), 4));
+      const typical = this.mode === 'edit';
+      this.input('sim-conso').value = typical
+        ? asInput(round(consumptionToDisplay(TYPICAL_ENERGY[energy].consumption, energy, units))) : '';
+      this.input('sim-price').value = typical
+        ? asInput(round(energyPriceToDisplay(TYPICAL_ENERGY[energy].price, energy, units), 4)) : '';
     });
     form.addEventListener('input', () => this.update());
     form.addEventListener('change', () => this.update());
-    bindConstantEuros(this.host, () => this.showResults());
 
     this.host.querySelector('#sim-back')?.addEventListener('click', () => this.navigate(simulatorPath()));
     this.host.querySelector('#sim-login')?.addEventListener('click', () => this.navigate(connectPath()));
-    this.host.querySelector('#sim-save')?.addEventListener('click', () => this.save());
-    this.host.querySelector('#sim-duplicate')?.addEventListener('click', () => { void this.duplicate(); });
-    this.host.querySelector('#sim-delete')?.addEventListener('click', () => { void this.remove(); });
-    this.host.querySelector<HTMLSelectElement>('#sim-compare-with')?.addEventListener('change', (e) => {
-      const other = (e.target as HTMLSelectElement).value;
-      if (other !== '') this.navigate(comparePath(this.base.id, other));
+    this.host.querySelector('#sim-save')?.addEventListener('click', () => { void this.save(); });
+    // Remember which chapters the user folds. Clicks on the summary (keyboard
+    // activation included) rather than `toggle` events, which the browser also
+    // dispatches late for elements that were rendered or replaced, not clicked.
+    this.host.querySelectorAll<HTMLDetailsElement>('details[data-section]').forEach(d => {
+      d.querySelector('summary')!.addEventListener('click', () => {
+        const settings = Settings.load();
+        const closed = new Set(settings.get('simClosedSections') ?? []);
+        // The click's default action flips `open` after this handler.
+        if (d.open) closed.add(d.dataset.section!); else closed.delete(d.dataset.section!);
+        settings.set('simClosedSections', [...closed]);
+      });
     });
   }
 
@@ -263,7 +276,7 @@ export class SimulationEditor {
     const energy = this.select('sim-energy-type').value as SimEnergy;
     const name = this.input('sim-name').value.trim();
     // A draft is never saved, so it needs no name.
-    const nameOk = name !== '' || this.draft;
+    const nameOk = name !== '' || this.mode === 'draft';
     this.input('sim-name').classList.toggle('invalid-amount', !nameOk);
     if (!nameOk) valid = false;
     const sim: SimulationData = {
@@ -317,9 +330,14 @@ export class SimulationEditor {
     label('sim-conso', `${I18n.t('sim.consumption')} (${consumptionUnit(sim.energyType, units)})`);
     label('sim-price', `${I18n.t(sim.energyType === 'fuel' ? 'sim.priceFuel' : 'sim.priceElectric')} (${currency}/${energyPriceUnit(sim.energyType, units)})`);
 
+    // A folded chapter holding an unusable field is flagged: the save button would stay disabled unexplained.
+    this.host.querySelectorAll<HTMLElement>('details[data-section]').forEach(d => {
+      d.querySelector('summary')!.classList.toggle('has-invalid', d.querySelector('.invalid-amount') !== null);
+    });
+
     const save = this.host.querySelector<HTMLButtonElement>('#sim-save');
     if (save) {
-      save.style.visibility = this.snapshot() === this.baseline ? 'hidden' : 'visible';
+      save.style.visibility = this.mode === 'edit' && this.snapshot() === this.baseline ? 'hidden' : 'visible';
       save.disabled = !valid;
     }
     this.showResults(sim);
@@ -339,7 +357,6 @@ export class SimulationEditor {
     ].join('');
     const horizon = I18n.t(result.rented ? 'sim.horizonRented' : 'sim.horizon', { months: formatMonths(result.months) });
     this.host.querySelector('#sim-results')!.innerHTML = `
-      ${constantEurosNote()}
       <p class="sim-muted sim-horizon">${horizon}</p>
       <div class="sim-kpis">${kpis}</div>
       ${stackedBarHtml(result.lines, result.total)}
@@ -350,32 +367,16 @@ export class SimulationEditor {
       </details>`;
   }
 
-  private save(): void {
+  /** Writes the simulation (or creates it), then returns to the cards. */
+  private async save(): Promise<void> {
     const { sim, valid } = this.read();
-    if (!valid || this.draft) return;
-    const { id: _id, ...patch } = sim;
-    void this.store.updateSimulation(this.base.id, patch);
-    this.baseline = this.snapshot();
-    this.pin(sim);
-    this.update();
-  }
-
-  private async duplicate(): Promise<void> {
-    const { sim } = this.read();
-    const name = await PromptDialog.ask(
-      I18n.t('sim.duplicateTitle'), I18n.t('sim.name'),
-      I18n.t('sim.copyName', { name: sim.name }), I18n.t('sim.duplicate'));
-    if (name === undefined) return;
-    const { id: _id, name: _name, ...patch } = sim;
-    const copy = await this.store.addSimulation(name, patch);
-    this.navigate(simulationPath(copy.id));
-  }
-
-  private async remove(): Promise<void> {
-    if (!await ConfirmDialog.ask(I18n.t('sim.deleteConfirm'))) return;
-    this.leaving = true;
-    await this.store.removeSimulation(this.base.id);
-    this.navigate(simulatorPath());
+    if (!valid || this.mode === 'draft') return;
+    const { id: _id, name, ...patch } = sim;
+    this.host.querySelector<HTMLButtonElement>('#sim-save')!.disabled = true;
+    if (this.mode === 'create') await this.store.addSimulation(name, patch);
+    else await this.store.updateSimulation(this.base.id, { name, ...patch });
+    // Replace the form in the history: "back" must not return to it.
+    this.navigate(simulatorPath(), true);
   }
 }
 

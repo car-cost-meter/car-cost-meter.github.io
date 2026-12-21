@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test';
-import { parseRoute, listPath, simulatorPath, simulationPath, comparePath, stationsPath, vehiclePath, connectPath } from './route.js';
+import { parseRoute, listPath, simulatorPath, simulationPath, newSimulationPath, comparePath, stationsPath, vehiclePath, connectPath } from './route.js';
 
 describe('parseRoute', () => {
   test('app root and /app/veh → list', () => {
@@ -19,6 +19,8 @@ describe('parseRoute', () => {
   });
 
   test('simulation detail and comparison', () => {
+    expect(parseRoute('/app/calc/new')).toEqual({ kind: 'newSimulation' });
+    expect(parseRoute(newSimulationPath())).toEqual({ kind: 'newSimulation' });
     expect(parseRoute('/app/calc/abc')).toEqual({ kind: 'simulation', id: 'abc' });
     expect(parseRoute('/app/calc/abc/')).toEqual({ kind: 'simulation', id: 'abc' });
     expect(parseRoute('/app/calc/vs/a/b')).toEqual({ kind: 'compare', a: 'a', b: 'b' });

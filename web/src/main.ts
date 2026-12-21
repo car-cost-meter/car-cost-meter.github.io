@@ -190,7 +190,7 @@ async function bootApp(appRoot: HTMLElement): Promise<void> {
   // Contextual help: each screen links to its own help chapter.
   dashboard.onHelp = (kind) => {
     const slug = kind === 'stations' ? 'stations'
-      : kind === 'simulator' || kind === 'simulation' || kind === 'compare' ? 'simulateur' : 'vehicules';
+      : kind === 'simulator' || kind === 'simulation' || kind === 'newSimulation' || kind === 'compare' ? 'simulateur' : 'vehicules';
     window.location.href = `${I18n.language === 'en' ? '/en/help/' : '/help/'}${slug}/`;
   };
   dashboard.onSettings = () => SettingsModal.open(settings, (patch) => {
