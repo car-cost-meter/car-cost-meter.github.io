@@ -13,6 +13,8 @@ export const en = {
     card2Text: 'Per-distance cost and yearly total cost of ownership for each vehicle, resale value deducted, displayable in constant euros using INSEE indices.',
     card3Title: 'The cheapest stations around you (in France)',
     card3Text: 'Official fuel prices at nearby gas stations—no account or installation required, and no ads. Try it now by clicking here.',
+    card4Title: 'Simulate before you buy',
+    card4Text: 'Cash, loan, lease or lease-to-own: estimate the real cost per month, per mile and over the whole term, reconditioning included, in constant euros. Try it here without an account; sign in to save your scenarios and compare them.',
     footerHelp: 'Help',
     footerPrivacy: 'Privacy',
     footerTerms: 'Terms'

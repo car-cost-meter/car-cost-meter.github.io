@@ -13,6 +13,8 @@ export const fr = {
     card2Text: 'Coût kilométrique et coût total de possession annuel par véhicule, valeur de revente déduite, affichables en euros constants grâce aux indices INSEE.',
     card3Title: 'Stations les moins chères autour de vous (en France)',
     card3Text: 'Les prix officiels des stations service à proximité, sans compte ni installation — sans publicité. Essayez maintenant en cliquant ici.',
+    card4Title: 'Simulez avant d\'acheter',
+    card4Text: 'Comptant, crédit, LLD ou LOA : estimez le coût réel par mois, au kilomètre et sur la durée, remise en état comprise, en euros constants. Essayez-le ici sans compte ; connectez-vous pour enregistrer vos scénarios et les comparer.',
     footerHelp: 'Aide',
     footerPrivacy: 'Confidentialité',
     footerTerms: 'Conditions'
