@@ -275,7 +275,7 @@ export const fr = {
     charges: 'Charges'
   },
   sim: {
-    button: 'Simulateur',
+    button: 'Simulations',
     title: 'Simulations',
     intro: 'Comparez des scénarios d\'acquisition : véhicule, financement, durée, usage.',
     empty: 'Aucune simulation pour le moment.',
